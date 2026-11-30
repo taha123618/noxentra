@@ -1,9 +1,12 @@
 # Tool catalog
 
-Every tool noxentra can install, launch, or point you at — **309 active tools
-across 22 categories**, plus 44 archived entries kept out of this list (they are
-unmaintained or dead upstream and are hidden in the app unless you set
-`show_archived true` via `/config`).
+Every tool noxentra can install, launch, or point you at — **307 catalog
+tools across 22 categories**, plus 59 archived entries kept out of
+this list (they are unmaintained or dead upstream and are hidden in the app
+unless you set `show_archived true` via `/config`).
+
+The in-app header also counts the built-in Update/Uninstall menu, so it shows
+**309 active entries** across 23 menu entries.
 
 Tags under each entry come from the fixed taxonomy in `src/noxentra/tags.py`
 (64 tags in use). Inside the app you can filter by any of them with
@@ -20,7 +23,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 
 ---
 
-## 🛡  Anonymously Hiding
+## 🛡 Anonymously Hiding
 
 - [Anonymously Surf](https://github.com/Und3rf10w/kali-anonsurf) — <sub>anonymity, tunneling, network</sub>
 - [Multitor](https://github.com/trimstray/multitor) — <sub>anonymity, tunneling, network</sub>
@@ -33,7 +36,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 ## 🔍 Information Gathering
 
 - Port scanning — <sub>port-scan, scanner, network</sub>
-- Host to IP  — <sub>recon, dns, lookup</sub>
+- Host to IP — <sub>recon, dns, lookup</sub>
 - IsItDown (Check Website Down/Up) — <sub>recon, online-service, web</sub>
 - [Port Scanner - rang3r](https://github.com/floriankunushevci/rang3r) — <sub>port-scan, scanner, network</sub>
 - [Breacher](https://github.com/s0md3v/Breacher) — <sub>web, recon, enumeration</sub>
@@ -190,7 +193,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 - [PayloadsAllTheThings (payload + technique cheatsheets)](https://github.com/swisskyrepo/PayloadsAllTheThings) — <sub>payload, post-exploitation, reference, cheatsheet</sub>
 - [mimikatz (Windows credential dumping — reference)](https://github.com/gentilkiwi/mimikatz) — <sub>credentials, post-exploitation, active-directory, reference</sub>
 
-## 🕵  Forensics
+## 🕵 Forensics
 
 - [Bulk extractor](https://github.com/simsong/bulk_extractor) — <sub>forensics, memory-dump, metadata</sub>
 - [Volatility 3 (Memory Forensics)](https://github.com/volatilityfoundation/volatility3) — <sub>forensics, memory-dump, malware-analysis</sub>
@@ -238,7 +241,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 
 ## 🔁 Reverse Engineering
 
-- [Apk2Gold](https://github.com/lxdvs/apk2gold ) — <sub>reversing, apk, mobile</sub>
+- [Apk2Gold](https://github.com/lxdvs/apk2gold) — <sub>reversing, apk, mobile</sub>
 - [Androguard](https://github.com/androguard/androguard) — <sub>reversing, apk, mobile, malware-analysis</sub>
 - [JadX](https://github.com/skylot/jadx) — <sub>reversing, apk, mobile</sub>
 - [Ghidra (NSA Reverse Engineering)](https://github.com/NationalSecurityAgency/ghidra) — <sub>reversing, binary, malware-analysis</sub>
@@ -265,7 +268,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 - [slowhttptest (Slow-HTTP DoS Tester)](https://github.com/shekyan/slowhttptest) — <sub>ddos, web</sub>
 - [OWASP Denial of Service Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html) — <sub>ddos, web, reference</sub>
 
-## 🖥  Remote Admin (RAT)
+## 🖥 Remote Admin (RAT)
 
 - [Villain (Reverse Shell / C2 Manager)](https://github.com/t3l3machus/Villain) — <sub>c2, reverse-shell, post-exploitation, payload</sub>
 - [hoaxshell (HTTP(S) PowerShell Reverse Shell)](https://github.com/t3l3machus/hoaxshell) — <sub>reverse-shell, c2, payload, post-exploitation</sub>
@@ -286,7 +289,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 - [PortSwigger — XSS Labs](https://portswigger.net/web-security/cross-site-scripting) — <sub>learning, web, xss, reference</sub>
 - [PayloadsAllTheThings — XSS Injection](https://github.com/swisskyrepo/PayloadsAllTheThings/tree/master/XSS%20Injection) — <sub>cheatsheet, reference, xss, web</sub>
 
-## 🖼  Steganography
+## 🖼 Steganography
 
 - SteganoHide — <sub>steganography, image, forensics</sub>
 - [Stegseek (fast steganography cracker)](https://github.com/RickdeJager/stegseek) — <sub>steganography, bruteforce, password-attack, image, hash-crack</sub>
@@ -318,7 +321,7 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 - [adidnsdump (AD Integrated DNS Dumper)](https://github.com/dirkjanm/adidnsdump) — <sub>active-directory, dns, enumeration</sub>
 - [The Hacker Recipes (AD)](https://www.thehacker.recipes/) — <sub>reference, active-directory, learning</sub>
 
-## ☁  Cloud Security
+## ☁ Cloud Security
 
 - [Prowler (Cloud Security Scanner)](https://github.com/prowler-cloud/prowler) — <sub>cloud, scanner, vuln-scan</sub>
 - [ScoutSuite (Multi-Cloud Auditing)](https://github.com/nccgroup/ScoutSuite) — <sub>cloud, scanner, enumeration</sub>
@@ -329,8 +332,6 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 - [Syft (SBOM Generator)](https://github.com/anchore/syft) — <sub>cloud, scanner, enumeration</sub>
 - [Kubescape (Kubernetes Security Scanner)](https://github.com/kubescape/kubescape) — <sub>cloud, scanner, vuln-scan, enumeration</sub>
 - [kube-bench (CIS Kubernetes Benchmark)](https://github.com/aquasecurity/kube-bench) — <sub>cloud, scanner, enumeration</sub>
-- [Semgrep (Static Code Scanner)](https://github.com/semgrep/semgrep) — <sub>cloud, scanner, vuln-scan</sub>
-- [OSV-Scanner (Dependency Vuln Scanner)](https://github.com/google/osv-scanner) — <sub>cloud, scanner, vuln-scan</sub>
 - [Cosign (Sigstore Artifact Signing)](https://github.com/sigstore/cosign) — <sub>cloud, scanner, enumeration</sub>
 - [Cloudsplaining (AWS IAM Analyzer)](https://github.com/salesforce/cloudsplaining) — <sub>cloud, scanner, enumeration</sub>
 - [kube-hunter (Kubernetes Pentest Scanner)](https://github.com/aquasecurity/kube-hunter) — <sub>cloud, scanner, vuln-scan</sub>
@@ -356,23 +357,29 @@ Back to the [README](../README.md) · [How to use noxentra](HOW-TO-USE.md)
 
 ## ✨ Other Tools
 
-- SocialMedia Bruteforce
-- Android Hacking tools
+- [MySMS](https://github.com/papusingh2sms/mysms) — <sub>payload, mobile, apk</sub>
 - [HatCloud(Bypass CloudFlare for IP)](https://github.com/HatBashBR/HatCloud) — <sub>recon, network, dns</sub>
-- IDN Homograph Attack
-- Email Verify tools
-- Hash cracking tools
-- Wifi Deauthenticate
-- SocialMedia Finder
-- Payload Injector
-- Web crawling
-- Mix tools
+- [Hash Buster](https://github.com/s0md3v/Hash-Buster) — <sub>hash-crack, lookup, online-service, credentials</sub>
+- [Sherlock](https://github.com/sherlock-project/sherlock) — <sub>osint, recon, enumeration</sub>
+- [SocialScan | Username or Email](https://github.com/iojw/socialscan) — <sub>osint, recon, email, enumeration</sub>
+- [Pixload](https://github.com/chinarulezzz/pixload) — <sub>payload, steganography, image</sub>
+- [Gospider](https://github.com/jaeles-project/gospider) — <sub>web, crawler, recon</sub>
+- Terminal Multiplexer — <sub>cheatsheet, reference</sub>
+- [Crivo](https://github.com/GMDSantana/crivo) — <sub>network, recon</sub>
 - [tshark (CLI Packet Analyzer)](https://www.wireshark.org/docs/man-pages/tshark.html) — <sub>network, sniffing, pcap, forensics</sub>
 - [CyberChef (Cyber Swiss-Army Knife)](https://gchq.github.io/CyberChef/) — <sub>reference, online-service</sub>
 - [D4 (Deep Web Reconnaissance Directory)](https://github.com/sijad/d4) — <sub>recon, enumeration, web</sub>
 - [h8mail (Email & Breach OSINT)](https://github.com/khast3x/h8mail) — <sub>osint, recon, credentials, email</sub>
 - [ScrapedBeast (OSINT Scraping Framework)](https://github.com/skulldivine/ScrapedBeast) — <sub>osint, recon, crawler</sub>
 - [mosint (Email OSINT & Domain Recon)](https://github.com/alpkeskin/mosint) — <sub>osint, recon, email, lookup</sub>
+
+## 🧪 Application Security & APIs
+
+- [Semgrep (Static Code Scanner)](https://github.com/semgrep/semgrep) — <sub>scanner, vuln-scan, git-secrets</sub>
+- [OSV-Scanner (Dependency Vuln Scanner)](https://github.com/google/osv-scanner) — <sub>scanner, vuln-scan</sub>
+- [Bandit (Python Security Linter)](https://github.com/PyCQA/bandit) — <sub>scanner, vuln-scan</sub>
+- [detect-secrets (Secret Detection)](https://github.com/Yelp/detect-secrets) — <sub>scanner, git-secrets, credentials</sub>
+- [Schemathesis (OpenAPI & GraphQL Tester)](https://github.com/schemathesis/schemathesis) — <sub>api, web, fuzzing, scanner</sub>
 
 ## 🔓 Hash Cracking
 

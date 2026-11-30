@@ -34,7 +34,8 @@ def _run(args: list[str], capture: bool = False) -> subprocess.CompletedProcess:
     """Run ``tmux <args>``; never raises on non-zero rc OR a missing tmux binary."""
     try:
         return subprocess.run(
-            ["tmux", *args], capture_output=capture, text=True, check=False,
+            ["tmux", *args], capture_output=capture, text=True,
+            encoding="utf-8", errors="replace", check=False,
         )
     except FileNotFoundError:
         return subprocess.CompletedProcess(["tmux", *args], 1, "", "tmux executable not found")

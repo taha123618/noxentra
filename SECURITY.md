@@ -7,7 +7,7 @@ tools it can install or run.
 ## Supported versions
 
 Only the latest released version receives security fixes. Please reproduce on the
-current `master` / latest PyPI release before reporting.
+current `main` / latest PyPI release before reporting.
 
 | Version | Supported |
 |---------|-----------|
@@ -48,6 +48,12 @@ Vulnerabilities in **noxentra's own code**, for example:
   `~/.noxentra/` workspace, world-writable files, symlink traversal.
 - **Catalog integrity** — a catalog/overlay entry that ships an unsafe command, an
   unpinned installer, or a fabricated invocation.
+- **Plugin integrity** — bypassing `--approve`, the SHA-256 entry check, or the argv
+  shell-metacharacter filter in `plugin_sdk`, or loading/importing unverified plugin
+  code.
+- **Data handling** — unredacted secrets in reports, exports, or integration payloads;
+  a bypass of the export checksum manifest; or path traversal when writing engagement
+  bundles and evidence.
 
 ## What's out of scope
 

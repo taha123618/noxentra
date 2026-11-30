@@ -1,3 +1,5 @@
+import pytest
+
 import noxentra.cli as noxentra
 from noxentra.tags import TAXONOMY
 
@@ -128,6 +130,166 @@ def test_run_headless_merges_scope_out(tmp_path, monkeypatch):
     assert saved is not None
     assert saved.targets == ["example.com", "api.example.com"]
     assert saved.scope_out == ["legacy.example.com", "admin.example.com"]
+
+
+def test_api_command_merges_findings(tmp_path, monkeypatch):
+    from noxentra import api_assess, engagement
+    from noxentra.findings import Finding, load_findings
+
+    monkeypatch.setattr(engagement, "ENGAGEMENTS_ROOT", tmp_path)
+    finding = Finding("misconfiguration", "jwt", "JWT uses insecure 'alg=none'", "critical",
+                      "api_assess", {}, "", "t")
+    monkeypatch.setattr(api_assess, "audit_jwt", lambda token: [finding])
+
+    args = noxentra._build_arg_parser().parse_args(
+        ["--api", "jwt", "token", "--engagement", "acme"])
+    noxentra._run_headless(args)
+
+    saved = engagement.load("acme")
+    assert saved is not None
+    assert [f.name for f in load_findings(saved.findings_file)] == [finding.name]
+
+
+def test_plugin_run_merges_findings(tmp_path, monkeypatch):
+    from noxentra import engagement, plugin_sdk
+    from noxentra.findings import Finding, load_findings
+
+    monkeypatch.setattr(engagement, "ENGAGEMENTS_ROOT", tmp_path)
+    finding = Finding("service", "demo", "Plugin finding", "info", "demo-plugin", {}, "", "t")
+    monkeypatch.setattr(plugin_sdk, "load_adapter", lambda path, approved=False: object())
+    monkeypatch.setattr(
+        plugin_sdk, "run_adapter",
+        lambda adapter, target, approved=False: (0, "", [finding]))
+
+    args = noxentra._build_arg_parser().parse_args([
+        "--plugin", "run", "demo-plugin", "example.com", "--approve", "--engagement", "acme"])
+    noxentra._run_headless(args)
+
+    saved = engagement.load("acme")
+    assert saved is not None
+    assert [f.name for f in load_findings(saved.findings_file)] == [finding.name]
+
+
+def test_cli_rejects_unknown_pipeline(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", [
+        "noxentra", "--pipeline", "definitely-not-a-pipeline", "--engagement", "acme"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "Unknown pipeline" in capsys.readouterr().err
+
+
+def test_load_pipeline_unknown_raises_value_error():
+    from noxentra import orchestrator
+
+    with pytest.raises(ValueError, match="Unknown pipeline"):
+        orchestrator.load_pipeline("definitely-not-a-pipeline")
+
+
+def test_cli_rejects_unknown_osi_mode(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "--osi", "nope"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "--osi supports" in capsys.readouterr().err
+
+
+def test_cli_dns_requires_domain(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "--dns", "lookup"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "--dns expects" in capsys.readouterr().err
+
+
+def test_cli_rejects_unknown_dns_mode(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "--dns", "nope", "localhost"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "--dns supports" in capsys.readouterr().err
+
+
+def test_cli_dns_subcommand_requires_domain(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "dns", "lookup"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "--dns expects" in capsys.readouterr().err
+
+
+def test_cli_dns_subcommand_rejects_unknown_mode(monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "dns", "nope", "localhost"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "--dns supports" in capsys.readouterr().err
+
+
+def test_cli_assets_subcommand_requires_mode(monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "assets"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+
+
+def test_cli_osi_subcommand_requires_mode(monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["noxentra", "osi"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+
+
+def test_cli_rejects_negative_schedule_interval(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from noxentra import engagement
+
+    monkeypatch.setattr(engagement, "ENGAGEMENTS_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", [
+        "noxentra", "--monitor", "schedule", "--every-hours", "-5",
+        "--engagement", "acme"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
+    assert "every_hours must be >= 1" in capsys.readouterr().err
+
+
+def test_cli_template_run_surfaces_unknown_pipeline(tmp_path, monkeypatch):
+    import sys
+
+    from noxentra import engagement, templates
+
+    monkeypatch.setattr(engagement, "ENGAGEMENTS_ROOT", tmp_path)
+    tpl = templates.AssessmentTemplate(
+        name="bad", pipelines=["nope"], profile="safe_active")
+
+    def _boom(e, template):
+        raise ValueError("Unknown pipeline: 'nope'")
+
+    monkeypatch.setattr(templates, "list_templates", lambda: [tpl])
+    monkeypatch.setattr(templates, "run_template", _boom)
+    monkeypatch.setattr(sys, "argv", [
+        "noxentra", "--template", "run", "bad", "--engagement", "acme"])
+    with pytest.raises(SystemExit) as exc:
+        noxentra.main()
+    assert exc.value.code == 2
 
 
 def test_list_pipelines_and_engagements_without_engagement(tmp_path, monkeypatch, capsys):

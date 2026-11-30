@@ -7,10 +7,10 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
 
 from noxentra.findings import Finding
 from noxentra.storage import write_json
+from noxentra.urlutil import safe_urlsplit
 
 
 @dataclass
@@ -23,6 +23,9 @@ class Asset:
     first_seen: str = ""
     last_seen: str = ""
     metadata: dict = field(default_factory=dict)
+    confidence: float = 0.8
+    asn: str = ""
+    retired: bool = False
 
 
 @dataclass
@@ -40,6 +43,15 @@ def _is_ip(host: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _looks_like_local_path(value: str) -> bool:
+    """True for POSIX, Windows-drive, and UNC path spellings (not a hostname)."""
+    return (
+        "/" in value
+        or "\\" in value
+        or (len(value) > 1 and value[1] == ":" and value[0].isalpha())
+    )
 
 
 def _root_domain(host: str) -> str:
@@ -100,8 +112,8 @@ def build_assets_from_findings(
         if not t:
             continue
         if t.startswith(("http://", "https://")):
-            parsed = urlparse(t)
-            host = parsed.hostname or ""
+            parsed = safe_urlsplit(t)   # None on malformed authorities like "http://[bad"
+            host = (parsed.hostname or "") if parsed else ""
             _add_asset("url", t, "target", ts)
             if host:
                 kind = "ip" if _is_ip(host) else ("domain" if host == _root_domain(host) else "subdomain")
@@ -109,7 +121,7 @@ def build_assets_from_findings(
                 _add_edge(kind, host, "url", t, "serves")
         elif _is_ip(t):
             _add_asset("ip", t, "target", ts)
-        elif "/" in t and Path(t).exists():
+        elif _looks_like_local_path(t) and Path(t).exists():
             _add_asset("repo", t, "target", ts)
         else:
             root = _root_domain(t)
@@ -139,9 +151,10 @@ def build_assets_from_findings(
         elif f.kind == "service":
             tgt = f.target.strip()
             if tgt.startswith(("http://", "https://")):
-                parsed = urlparse(tgt)
-                host = parsed.hostname or ""
-                kind = "api" if "/api" in (parsed.path or "").lower() else "url"
+                parsed = safe_urlsplit(tgt)
+                host = (parsed.hostname or "") if parsed else ""
+                path = (parsed.path or "").lower() if parsed else ""
+                kind = "api" if "/api" in path else "url"
                 _add_asset(kind, tgt, src, seen_at, {"status_code": f.details.get("status_code")})
                 if host:
                     hkind = "ip" if _is_ip(host) else ("domain" if host == _root_domain(host) else "subdomain")
@@ -183,6 +196,76 @@ def diff_assets(previous: list[Asset], current: list[Asset]) -> dict[str, list[A
     return {"added": added, "removed": removed}
 
 
+def _confidence(asset: Asset) -> float:
+    """Score asset confidence from corroborating discovery sources (0.6-0.95)."""
+    score = 0.6 + 0.1 * len(asset.sources) + (0.05 if asset.asn else 0.0)
+    return round(min(score, 0.95), 2)
+
+
+def merge_asset_history(
+    previous: list[Asset],
+    current: list[Asset],
+    *,
+    timestamp: str | None = None,
+) -> list[Asset]:
+    """Merge a fresh scan into prior inventory, preserving lifecycle history.
+
+    Keeps the original `first_seen`, advances `last_seen`, unions discovery
+    sources/ASN, re-activates reappearing assets, and marks assets absent from
+    the new scan as retired (with `metadata["retired_at"]`).
+    """
+    ts = timestamp or datetime.now(timezone.utc).isoformat()
+    prev_map = {_asset_key(a.kind, a.value): a for a in previous}
+    merged: dict[tuple[str, str], Asset] = {}
+
+    for curr in current:
+        key = _asset_key(curr.kind, curr.value)
+        prev = prev_map.get(key)
+        if prev is not None:
+            curr.first_seen = prev.first_seen or curr.first_seen
+            curr.last_seen = max(prev.last_seen, curr.last_seen or ts)
+            curr.sources = sorted(set(prev.sources) | set(curr.sources))
+            curr.asn = curr.asn or prev.asn
+            curr.retired = False
+            curr.metadata.pop("retired_at", None)
+        elif not curr.first_seen:
+            curr.first_seen = ts
+        curr.confidence = _confidence(curr)
+        merged[key] = curr
+
+    for key, prev in prev_map.items():
+        if key in merged:
+            continue
+        prev.retired = True
+        prev.metadata.setdefault("retired_at", ts)
+        prev.confidence = _confidence(prev)
+        merged[key] = prev
+
+    return sorted(merged.values(), key=lambda a: (a.kind, a.value))
+
+
+def diff_assets_lifecycle(previous: list[Asset], current: list[Asset]) -> dict[str, list[Asset]]:
+    """Lifecycle diff returning `added`, `removed`, `changed`, and `reappearing` assets."""
+    prev_map = {_asset_key(a.kind, a.value): a for a in previous}
+    curr_map = {_asset_key(a.kind, a.value): a for a in current}
+    added = [curr_map[k] for k in sorted(curr_map.keys() - prev_map.keys())]
+    removed = [prev_map[k] for k in sorted(prev_map.keys() - curr_map.keys())]
+    changed: list[Asset] = []
+    reappearing: list[Asset] = []
+    for k in sorted(prev_map.keys() & curr_map.keys()):
+        p, c = prev_map[k], curr_map[k]
+        if p.retired and not c.retired:
+            reappearing.append(c)
+        elif p.metadata != c.metadata or p.sources != c.sources or p.asn != c.asn:
+            changed.append(c)
+    return {
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "reappearing": reappearing,
+    }
+
+
 def save_assets(path: Path, assets: list[Asset], edges: list[AssetEdge]) -> None:
     """Persist asset inventory and graph edges atomically."""
     write_json(
@@ -195,8 +278,25 @@ def save_assets(path: Path, assets: list[Asset], edges: list[AssetEdge]) -> None
     )
 
 
+def _rebuild(cls, value) -> list:
+    """Rebuild one dataclass per well-formed dict entry, skipping malformed ones."""
+    out = []
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            out.append(cls(**item))
+        except TypeError:
+            continue
+    return out
+
+
 def load_assets(path: Path) -> tuple[list[Asset], list[AssetEdge]]:
-    """Load persisted asset inventory and edges, returning empty lists if missing/invalid."""
+    """Load persisted asset inventory and edges, returning empty lists if missing/invalid.
+
+    Entries that no longer match the dataclasses (hand-edited or older files) are
+    skipped rather than aborting the load.
+    """
     if not path.exists():
         return [], []
     try:
@@ -205,9 +305,11 @@ def load_assets(path: Path) -> tuple[list[Asset], list[AssetEdge]]:
         return [], []
     if not isinstance(data, dict):
         return [], []
-    assets = [Asset(**a) for a in data.get("assets", []) if isinstance(a, dict)]
-    edges = [AssetEdge(**e) for e in data.get("edges", []) if isinstance(e, dict)]
-    return assets, edges
+    asset_list = [a for a in _rebuild(Asset, data.get("assets"))
+                  if isinstance(a.kind, str) and isinstance(a.value, str)]
+    edge_list = [e for e in _rebuild(AssetEdge, data.get("edges"))
+                 if isinstance(e.src, str) and isinstance(e.dst, str) and isinstance(e.relation, str)]
+    return asset_list, edge_list
 
 
 def render_graph_text(assets: list[Asset], edges: list[AssetEdge]) -> str:

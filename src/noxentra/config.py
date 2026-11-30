@@ -34,7 +34,7 @@ def load() -> dict[str, Any]:
     """Load config from disk, merging with defaults for any missing keys."""
     if USER_CONFIG_FILE.exists():
         try:
-            on_disk = json.loads(USER_CONFIG_FILE.read_text(encoding="utf-8"))
+            on_disk = json.loads(USER_CONFIG_FILE.read_text(encoding="utf-8-sig"))
             if not isinstance(on_disk, dict):          # e.g. [], "x", 42 — not a config object
                 raise TypeError("config.json is not a JSON object")
             return {**DEFAULT_CONFIG, **on_disk}
@@ -222,7 +222,7 @@ def set_ai_key(value: str) -> tuple[bool, str]:
     new_line = f"NOXENTRA_AI_KEY={value}" if value else "# NOXENTRA_AI_KEY=sk-ant-your-key-here"
     try:
         env_file.parent.mkdir(parents=True, exist_ok=True)
-        lines = env_file.read_text(encoding="utf-8").splitlines() if env_file.exists() else _ENV_TEMPLATE.splitlines()
+        lines = env_file.read_text(encoding="utf-8-sig").splitlines() if env_file.exists() else _ENV_TEMPLATE.splitlines()
         for i, line in enumerate(lines):
             if line.lstrip("# ").startswith("NOXENTRA_AI_KEY="):
                 lines[i] = new_line

@@ -13,11 +13,11 @@ import difflib
 import json
 import re
 import urllib.error
-import urllib.parse
 import urllib.request
 
 from noxentra import config, skill
 from noxentra.tags import TAXONOMY
+from noxentra.urlutil import safe_urlsplit
 
 _OLLAMA_URL = "http://localhost:11434/api/generate"
 
@@ -63,8 +63,10 @@ def _ollama(prompt: str) -> str | None:
 
 def _http_url(base: str) -> str | None:
     """Return a validated http(s) chat-completions URL, or None for disallowed schemes."""
-    parsed = urllib.parse.urlparse(base.strip())
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    # Malformed base URLs ("http://[bad") must yield None so ask() falls back
+    # to the deterministic offline recommender instead of raising.
+    parsed = safe_urlsplit(base)
+    if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
         return None
     return base.strip().rstrip("/") + "/chat/completions"
 

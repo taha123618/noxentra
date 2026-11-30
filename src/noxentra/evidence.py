@@ -43,7 +43,15 @@ def load_manifest(workspace: Path) -> list[EvidenceRecord]:
         return []
     if not isinstance(data, list):
         return []
-    return [EvidenceRecord(**item) for item in data if isinstance(item, dict)]
+    records: list[EvidenceRecord] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        try:
+            records.append(EvidenceRecord(**item))
+        except TypeError:  # hand-edited/older manifest entry — skip it, keep the rest
+            continue
+    return records
 
 
 def record_evidence(

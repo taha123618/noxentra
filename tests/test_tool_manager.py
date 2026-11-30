@@ -32,7 +32,8 @@ def test_update_sys_uses_list_form_without_shell(monkeypatch):
 def test_priv_argv_respects_os_info_is_root_on_linux(monkeypatch):
     import os
 
-    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    # `geteuid` does not exist on Windows; raising=False lets this run there too.
+    monkeypatch.setattr(os, "geteuid", lambda: 1000, raising=False)
     root_linux = os_detect.OSInfo(system="linux", pkg_manager="apt-get", is_root=True)
     user_linux = os_detect.OSInfo(system="linux", pkg_manager="apt-get", is_root=False)
     assert os_detect.priv_argv(["apt-get", "update"], os_info=root_linux) == ["apt-get", "update"]

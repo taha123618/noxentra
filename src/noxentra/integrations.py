@@ -111,6 +111,46 @@ def push_defectdojo(
     return _post_json(endpoint, payload, {"Authorization": f"Token {api_key}"}, timeout=timeout)
 
 
+def build_slack_payload(text: str, *, engagement_name: str = "", event: str = "") -> dict:
+    """Build a Slack incoming-webhook payload (Block Kit section)."""
+    header = f"*Noxentra* — {event or 'event'}" + (f" ({engagement_name})" if engagement_name else "")
+    return {"text": f"{header}\n{text}", "blocks": [
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"{header}\n{text}"}},
+    ]}
+
+
+def build_teams_payload(text: str, *, engagement_name: str = "", event: str = "") -> dict:
+    """Build a Microsoft Teams incoming-webhook (MessageCard) payload."""
+    title = f"Noxentra {event or 'event'}" + (f" — {engagement_name}" if engagement_name else "")
+    return {
+        "@type": "MessageCard",
+        "@context": "https://schema.org/extensions",
+        "summary": title,
+        "themeColor": "7B61FF",
+        "title": title,
+        "text": text,
+    }
+
+
+def push_chat(
+    url: str,
+    text: str,
+    *,
+    kind: str = "slack",
+    engagement_name: str = "",
+    event: str = "",
+) -> int:
+    """Post a notification to a Slack or Teams webhook. Never raises."""
+    safe_text = redact_secrets(text)
+    payload = (build_teams_payload(safe_text, engagement_name=engagement_name, event=event)
+               if kind == "teams"
+               else build_slack_payload(safe_text, engagement_name=engagement_name, event=event))
+    try:
+        return _post_json(url, payload, {})
+    except Exception:  # noqa: BLE001 - notifications must never break an assessment
+        return 0
+
+
 def notify_webhook(
     webhook_url: str,
     *,
@@ -120,7 +160,10 @@ def notify_webhook(
     status: str = "completed",
     timeout: int = 10,
 ) -> int:
-    """Send an assessment lifecycle notification (completed/failed/cancelled/blocked) to a webhook."""
+    """Send an assessment lifecycle notification (completed/failed/cancelled/blocked) to a webhook.
+
+    Returns the HTTP status, or 0 when the webhook is unreachable. Never raises.
+    """
     payload = {
         "source": "noxentra",
         "event": event,
@@ -129,4 +172,7 @@ def notify_webhook(
         "summary": redact_secrets(summary),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
-    return _post_json(webhook_url, payload, {}, timeout=timeout)
+    try:
+        return _post_json(webhook_url, payload, {}, timeout=timeout)
+    except Exception:  # noqa: BLE001 - notifications must never break an assessment
+        return 0

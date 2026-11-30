@@ -58,6 +58,62 @@ def render_report(e: Engagement, findings=None) -> str:
             lines.append(f"| {f.severity} | {_cell(f.name)} | {_cell(f.target)} | {f.source_tool} |")
         lines.append("")
 
+    from noxentra import compliance, vuln_intel
+    from noxentra.osi import osi_coverage
+
+    def _risk(f) -> float:
+        intel = (f.details or {}).get("intel") or {}
+        return vuln_intel.compute_risk_score(
+            f, kev=bool(intel.get("kev")), epss=intel.get("epss"),
+        )
+
+    ranked = sorted(findings, key=_risk, reverse=True)[:10]
+    lines.append("## Prioritized Risks")
+    lines.append("")
+    lines.append("| Risk | Severity | Finding | Target | Tool |")
+    lines.append("|---|---|---|---|---|")
+    for f in ranked:
+        lines.append(
+            f"| {_risk(f):.1f} | {f.severity} | {_cell(f.name)} | {_cell(f.target)} | {f.source_tool} |"
+        )
+    lines.append("")
+
+    lines.append("## Compliance Coverage")
+    lines.append("")
+    lines.append("| Framework | Controls touched | Findings mapped |")
+    lines.append("|---|---|---|")
+    coverage = compliance.coverage_report(findings)
+    for framework, info in coverage.items():
+        lines.append(f"| {framework} | {info['control_count']} | {info['findings']} |")
+    lines.append("")
+
+    statuses: dict[str, int] = {}
+    for f in findings:
+        status = str((f.details or {}).get("status") or "open")
+        statuses[status] = statuses.get(status, 0) + 1
+    lines.append("## Remediation Tracking")
+    lines.append("")
+    for status, count in sorted(statuses.items()):
+        lines.append(f"- **{status}**: {count}")
+    cwes = sorted({cwe for f in findings for cwe in compliance.map_finding_compliance(f)["cwe"]})
+    if cwes:
+        lines.append("")
+        for cwe in cwes:
+            entry = vuln_intel.CWE_CATALOG.get(cwe)
+            if entry:
+                lines.append(f"- {cwe} ({entry['name']}): {entry['remediation']}")
+    lines.append("")
+
+    lines.append("## OSI Layer Coverage")
+    lines.append("")
+    lines.append("| Layer | Status | Findings | Focus |")
+    lines.append("|---|---|---|---|")
+    for layer, info in osi_coverage(findings).items():
+        lines.append(
+            f"| {layer} | {info['status']} | {info['findings']} | {_cell(info['description'])} |"
+        )
+    lines.append("")
+
     return "\n".join(lines)
 
 

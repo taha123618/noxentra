@@ -40,7 +40,7 @@ def _cached_latest(timeout: float) -> str:
 
     log = logging.getLogger(__name__)
     try:
-        data = json.loads(_CACHE.read_text())
+        data = json.loads(_CACHE.read_text(encoding="utf-8"))
         if time.time() - data.get("ts", 0) < _TTL:
             return data.get("latest", "")
     except (OSError, ValueError, TypeError, AttributeError) as exc:
@@ -48,7 +48,7 @@ def _cached_latest(timeout: float) -> str:
     latest = _fetch_latest(timeout)
     try:
         _CACHE.parent.mkdir(parents=True, exist_ok=True)
-        _CACHE.write_text(json.dumps({"ts": time.time(), "latest": latest}))
+        _CACHE.write_text(json.dumps({"ts": time.time(), "latest": latest}), encoding="utf-8")
     except OSError as exc:
         log.debug("Failed to write update cache: %s", exc)
     return latest
@@ -84,7 +84,8 @@ def latest_if_newer(timeout: float = 2.0) -> str | None:
 
 def install_method() -> str:
     """Best-effort guess at how noxentra was installed, for the /update hint."""
-    p = str(Path(__file__).resolve())
+    # Normalize separators so the markers below match on Windows too.
+    p = str(Path(__file__).resolve()).replace("\\", "/")
     if Path("/.dockerenv").exists():
         return "docker"
     if "/pipx/" in p:

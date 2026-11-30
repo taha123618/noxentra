@@ -731,8 +731,12 @@ class Noxentra:
         if tool_dir:
             console.print(f"[success]Opening folder: {tool_dir}[/success]")
             console.print("[dim]Type 'exit' to return to noxentra.[/dim]")
-            shell = os.environ.get("SHELL") or "/bin/sh"
-            subprocess.run([shell], cwd=str(tool_dir), check=False)
+            # POSIX shells announce themselves via $SHELL; Windows uses %COMSPEC%.
+            shell = os.environ.get("SHELL") or os.environ.get("COMSPEC") or "/bin/sh"
+            try:
+                subprocess.run([shell], cwd=str(tool_dir), check=False)
+            except OSError as exc:
+                console.print(f"[error]✘ Could not open a shell: {exc}[/error]")
         else:
             console.print("[warning]Tool directory not found.[/warning]")
             if self.PROJECT_URL:
