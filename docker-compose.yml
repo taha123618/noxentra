@@ -10,6 +10,11 @@ services:
       dockerfile: Dockerfile
     image: ghcr.io/taha123618/noxentra:latest
     container_name: noxentra
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - NOXENTRA_NO_UPDATE_CHECK=1
     stdin_open: true
     tty: true
     # Persist tools installed at runtime across container restarts.

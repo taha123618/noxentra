@@ -10,9 +10,13 @@ from datetime import datetime, timezone
 from noxentra.compliance import redact_secrets
 from noxentra.engagement import Engagement
 from noxentra.findings import Finding
+from noxentra.urlutil import safe_urlsplit
 
 
 def _post_json(url: str, payload: dict, headers: dict[str, str], *, timeout: int = 15) -> int:
+    parsed = safe_urlsplit(url)
+    if parsed is None or parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Unsupported integration URL (expected http/https): {url!r}")
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         url,

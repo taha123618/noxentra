@@ -83,7 +83,7 @@ def _url_tool(sha, cmds=None):
 def test_url_install_refuses_when_unpinned(monkeypatch):
     ran = []
     monkeypatch.setattr(core, "_run_shell", lambda c: ran.append(c) or 0)
-    monkeypatch.setattr("urllib.request.urlopen", lambda u: _FakeResp(b"data"))
+    monkeypatch.setattr("urllib.request.urlopen", lambda u, **_kw: _FakeResp(b"data"))
     _url_tool("").install()
     assert ran == []             # no sha256 → nothing runs
 
@@ -91,7 +91,7 @@ def test_url_install_refuses_when_unpinned(monkeypatch):
 def test_url_install_refuses_on_mismatch(monkeypatch):
     ran = []
     monkeypatch.setattr(core, "_run_shell", lambda c: ran.append(c) or 0)
-    monkeypatch.setattr("urllib.request.urlopen", lambda u: _FakeResp(b"data"))
+    monkeypatch.setattr("urllib.request.urlopen", lambda u, **_kw: _FakeResp(b"data"))
     _url_tool("deadbeef" * 8).install()   # 64-hex but wrong
     assert ran == []             # checksum mismatch → nothing runs
 
@@ -102,7 +102,7 @@ def test_url_install_runs_on_match_with_substitution(monkeypatch):
     good = hashlib.sha256(data).hexdigest()
     ran = []
     monkeypatch.setattr(core, "_run_shell", lambda c: ran.append(c) or 0)
-    monkeypatch.setattr("urllib.request.urlopen", lambda u: _FakeResp(data))
+    monkeypatch.setattr("urllib.request.urlopen", lambda u, **_kw: _FakeResp(data))
     _url_tool(good, ["chmod +x {file}", "mv {file} /dest"]).install()
     assert len(ran) == 2
     assert all("{file}" not in c for c in ran)          # placeholder substituted

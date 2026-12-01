@@ -643,6 +643,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                    help="workflow graph helpers: next (evidence-driven follow-ups)")
     p.add_argument("--correlate", action="store_true",
                    help="correlate findings across tools for the engagement")
+    p.add_argument("--metrics", action="store_true",
+                   help="print Prometheus exposition metrics for the engagement")
     p.add_argument("--traffic", nargs="+", default=None,
                    help="traffic intelligence: <pcap|zeek> <path>")
     p.add_argument("--appsec", nargs="+", default=None,
@@ -981,6 +983,10 @@ def _run_headless(args) -> None:
         else:
             console.print(f"[green]AI report draft ->[/green] {path} "
                           "[dim](verify before use)[/dim]")
+
+    if getattr(args, "metrics", False):
+        from noxentra import metrics
+        print(metrics.render_prometheus_metrics(e), end="")
 
 
 def _ensure_utf8_output() -> None:

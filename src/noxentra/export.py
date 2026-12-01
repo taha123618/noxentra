@@ -45,7 +45,14 @@ def export_engagement(e: Engagement, *, filename: str | None = None) -> Path:
     findings = load_findings(e.findings_file)
     out_dir = e.workspace / "exports"
     out_dir.mkdir(parents=True, exist_ok=True)
-    zip_path = out_dir / (filename or f"noxentra-{e.name}-{_stamp()}.zip")
+    if filename is not None:
+        if not filename or "/" in filename or "\\" in filename or filename in (".", ".."):
+            raise ValueError(f"Invalid export filename: {filename!r}")
+        zip_path = (out_dir / filename).resolve()
+        if not zip_path.is_relative_to(out_dir.resolve()):
+            raise ValueError(f"Invalid export filename: {filename!r}")
+    else:
+        zip_path = out_dir / f"noxentra-{e.name}-{_stamp()}.zip"
 
     members: dict[str, bytes] = {}
     for name, path in (

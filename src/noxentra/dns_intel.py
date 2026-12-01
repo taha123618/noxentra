@@ -32,8 +32,8 @@ class DnsSnapshot:
 
 def query_record(domain: str, rtype: str, *, timeout: int = 10) -> list[str]:
     """Query DNS records for `domain` using list-form `dig` or stdlib socket fallback."""
-    # A leading dash would be parsed as a `dig` option (argument injection).
-    if not domain or domain.startswith("-"):
+    # A leading dash or '+' would be parsed as a `dig` option (argument injection).
+    if not domain or domain.startswith(("-", "+")):
         return []
     rtype_u = rtype.upper()
     if shutil.which("dig"):

@@ -27,8 +27,25 @@ Noxentra (`src/noxentra/`) is a Python >=3.10 CLI/TUI security & reconnaissance 
 - **Plugin execution**: install/run only through `plugin_sdk` with explicit approval and a verified entry digest; plugin argv must be list-form and shell metacharacters are rejected.
 - **Exports & notifications**: redact secrets with `compliance.redact_secrets` before findings leave the workspace; bundle raw evidence as sensitive and keep `SHA256SUMS.txt` intact.
 
+## Mandatory Engineering Gates (Every Feature & Change)
+
+Whenever adding a new feature, endpoint, CLI flag, tool, or infrastructure change, you **MUST** apply and verify all three engineering disciplines before finishing:
+
+1. **Senior SQA Gate** (`.agents/skills/noxentra-qa/SKILL.md`):
+   - Add positive, negative, and boundary/error-path tests in `tests/` using isolated `tmp_path` + `monkeypatch` and explicit `encoding="utf-8"`.
+   - Verify CLI/TUI changes end-to-end (`noxentra` CLI flags or Textual `run_test()` pilot) and run `./scripts/check.sh`.
+2. **Senior Cybersecurity Gate** (`.agents/skills/noxentra-security/SKILL.md`):
+   - Enforce list-form `subprocess` (`shell=False`), `os_detect.priv_argv()`, `urlutil.safe_urlsplit` (`http`/`https` + `netloc`) on all outbound URLs, `Path.resolve().is_relative_to(...)` on user-supplied filenames/names, and `compliance.redact_secrets()` + `<scan_data>` isolation on AI/exports.
+   - Add security regression tests for untrusted inputs, injection, and path traversal.
+3. **Senior DevOps & Cloud Infrastructure Gate** (`.agents/skills/noxentra-devops/SKILL.md`):
+   - Keep infrastructure right-sized to Noxentra's single-container CLI/batch architecture (`Dockerfile`, `docker-compose.yml`, `infrastructure/kubernetes/cronjob.yaml`, `.github/workflows/`).
+   - Expose engagement metrics via `metrics.py` without high-cardinality labels, keep `docs/OPERATIONS.md` / `README.md` / `.agents/skills/*` in sync, and verify `./scripts/check.sh` passes before completion.
+
 ## Project Skills (`.agents/skills/`)
 
 - Adding or editing a tool in the catalog → `.agents/skills/noxentra-add-tool/SKILL.md`
 - Editing Textual TUI screens, widgets, or `app.tcss` → `.agents/skills/noxentra-tui-dev/SKILL.md`
 - Modifying AI modules (`ai_*.py`, `skill.py`) → `.agents/skills/noxentra-ai-feature/SKILL.md`
+- Writing, reviewing, or debugging tests and QA checks → `.agents/skills/noxentra-qa/SKILL.md`
+- Security reviews, trust boundaries, and secure coding standards → `.agents/skills/noxentra-security/SKILL.md`
+- Docker, Kubernetes CronJob, metrics, CI/CD, and operations → `.agents/skills/noxentra-devops/SKILL.md`

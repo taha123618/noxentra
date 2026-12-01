@@ -3,7 +3,7 @@
   "skills": {
     "gravitas": {
       "source": "udaysharmadev/Gravitas",
-      "commit": "fafd72467c5eea3d425cd536250b8cfdc2105efe",
+      "commit": "d60329cbe3f3d96d07d6f4ccbe1829484503da53",
       "sourceType": "github",
       "skillPath": "skills/gravitas/SKILL.md",
       "computedHash": "cb4c242a6cdd9f0f4760a7484cb7f6a1e4ba984fc38956b1a2a96c1e31081499"

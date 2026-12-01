@@ -23,7 +23,8 @@ from noxentra.urlutil import safe_urlsplit
 def _ollama_url() -> str:
     """Return the Ollama API URL, using config.ai_base_url() if set, else 127.0.0.1."""
     base = config.ai_base_url()
-    if base and safe_urlsplit(base) is not None:
+    parsed = safe_urlsplit(base) if base else None
+    if parsed is not None and parsed.scheme.lower() in ("http", "https") and parsed.netloc:
         return base.rstrip("/") + "/api/generate"
     return "http://127.0.0.1:11434/api/generate"
 
