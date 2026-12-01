@@ -19,7 +19,17 @@ from noxentra import config, skill
 from noxentra.tags import TAXONOMY
 from noxentra.urlutil import safe_urlsplit
 
-_OLLAMA_URL = "http://localhost:11434/api/generate"
+
+def _ollama_url() -> str:
+    """Return the Ollama API URL, using config.ai_base_url() if set, else 127.0.0.1."""
+    base = config.ai_base_url()
+    if base and safe_urlsplit(base) is not None:
+        return base.rstrip("/") + "/api/generate"
+    return "http://127.0.0.1:11434/api/generate"
+
+
+# Backward compatibility — prefer calling _ollama_url() dynamically.
+_OLLAMA_URL = _ollama_url()
 
 # Shared operator charter (persona + safety + anti-fabrication) + AI1 output contract.
 _PROMPT = skill.charter() + "\n\n" + (
@@ -52,7 +62,7 @@ def _parse_tags(reply: str | None) -> list[str]:
 
 def _ollama(prompt: str) -> str | None:
     payload = json.dumps({"model": config.ai_model(), "prompt": prompt, "stream": False}).encode()
-    req = urllib.request.Request(_OLLAMA_URL, data=payload,
+    req = urllib.request.Request(_ollama_url(), data=payload,
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -163,7 +173,8 @@ def _probe_byo() -> tuple[bool, str]:
 def _probe_ollama() -> tuple[bool, str]:
     model = config.ai_model()
     payload = json.dumps({"model": model, "prompt": "Reply with: connected", "stream": False}).encode()
-    req = urllib.request.Request(_OLLAMA_URL, data=payload, headers={"Content-Type": "application/json"})
+    url = _ollama_url()
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             reply = (json.loads(resp.read()).get("response") or "").strip()
@@ -172,7 +183,7 @@ def _probe_ollama() -> tuple[bool, str]:
         return False, (f"HTTP {e.code} from Ollama — is model '{model}' pulled? "
                        f"({e.read().decode(errors='replace')[:150]})")
     except (urllib.error.URLError, OSError) as e:
-        return False, f"cannot reach Ollama at {_OLLAMA_URL} — is it running? ({e})"
+        return False, f"cannot reach Ollama at {url} — is it running? ({e})"
     except (ValueError, AttributeError) as e:
         return False, f"unexpected Ollama response — {e}"
 
