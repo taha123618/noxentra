@@ -53,3 +53,6 @@ noxentra = ["catalog/*.yaml", "pipelines/*.yaml", "pipelines/*.txt", "skill/*.md
 
 [tool.setuptools.dynamic]
 version = { attr = "noxentra.constants.VERSION" }
+
+[tool.ruff]
+extend-exclude = [".agents"]

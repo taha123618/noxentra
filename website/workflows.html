@@ -38,8 +38,8 @@
             <p id="wf-desc">Calls the configured model once to draft a concrete plan, asks for target authorization, and pauses before every command.</p>
             <ul class="wf-list" id="wf-points">
               <li>Workspace saved under <code>~/.noxentra/goals/</code> with <code>plan.json</code> and <code>run.log</code></li>
-              <li>Every step runs list-form (<code>shell=False</code>)</li>
-              <li>Degrades to tool recommendations if no model is configured</li>
+              <li>Code-level plan validation rejects <code>sudo</code>, shell wrappers, and metacharacters (<code>shell=False</code>)</li>
+              <li>Deterministic evidence-aware follow-ups and offline fallback if no model is configured</li>
             </ul>
           </div>
           <div class="wf-term" id="wf-term">noxentra &gt; /goal audit terraform and kubernetes manifests

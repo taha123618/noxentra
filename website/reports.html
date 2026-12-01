@@ -54,16 +54,16 @@
       <div class="wrap">
         <div class="matrix">
           <div class="cell">
-            <h2>Deterministic facts</h2>
-            <p><code>render_report</code>, <code>render_html</code>, and <code>render_sarif</code> read directly from <code>findings.json</code> with zero LLM involvement.</p>
+            <h2>Deterministic facts &amp; intel</h2>
+            <p><code>render_report</code>, <code>render_html</code>, and <code>render_sarif</code> read directly from <code>findings.json</code> with optional CVE/CWE/KEV/EPSS risk scoring (<code>--enrich</code>), compliance mappings, and OSI coverage.</p>
           </div>
           <div class="cell">
-            <h2>Run-over-run diffing</h2>
-            <p><code>diff_findings</code> deduplicates by <code>(kind, target, name, source_tool)</code> and reports exact <code>+N new</code> deltas across re-scans.</p>
+            <h2>Run-over-run diffing &amp; evidence</h2>
+            <p><code>diff_findings</code> deduplicates across re-scans while linking every finding to its SHA-256 hashed artifact in <code>evidence/manifest.json</code> and tracking assets in <code>assets.json</code>.</p>
           </div>
           <div class="cell">
-            <h2>Opt-in AI narrative</h2>
-            <p><code>--ai-summary</code> and <code>--ai-report</code> summarize only real findings wrapped in <code>&lt;scan_data&gt;</code> delimiters.</p>
+            <h2>Opt-in AI &amp; CI/CD gates</h2>
+            <p><code>--ai-summary</code> and <code>--ai-report</code> redact secrets inside <code>&lt;scan_data&gt;</code>; <code>--fail-on-critical</code> enforces machine-readable CI thresholds.</p>
           </div>
         </div>
       </div>

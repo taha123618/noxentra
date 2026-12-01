@@ -4,8 +4,8 @@ const WF = {
     desc: "Calls the configured model once to draft a concrete plan, asks for target authorization, and pauses before every command.",
     points: [
       "Workspace saved under ~/.noxentra/goals/ with plan.json and run.log",
-      "Every step runs list-form (shell=False)",
-      "Degrades to tool recommendations if no model is configured",
+      "Code-level plan validation rejects sudo, shell wrappers, and metacharacters (shell=False)",
+      "Deterministic evidence-aware follow-ups and offline fallback if no model is configured",
     ],
     term: `noxentra > /goal audit terraform and kubernetes manifests\n\nScope confirmation required for: ./infra\n[1] terrascan scan -i terraform -d ./infra\n[2] trivy fs --quiet ./infra\n\nRun step 1? [y] run · [e] edit · [s] skip · [q] abort`,
   },
