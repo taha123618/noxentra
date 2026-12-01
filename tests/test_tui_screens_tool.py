@@ -3,6 +3,7 @@ import contextlib
 import sys
 from typing import ClassVar
 
+import pytest
 from textual.app import App
 from textual.widgets import Input, OptionList, ProgressBar, RichLog, Static
 
@@ -209,6 +210,7 @@ class _ProgressTool(Noxentra):
     ]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="PTY not supported on Windows")
 def test_pty_carriage_return_updates_progress_bar_live():
     tool = _ProgressTool(installable=False, runnable=True)
     row = ToolRow(index=0, title=tool.TITLE, description=tool.DESCRIPTION, url="", installed=True, obj=tool)

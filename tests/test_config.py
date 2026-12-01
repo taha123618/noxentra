@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from noxentra import config
@@ -77,7 +79,8 @@ def test_set_ai_key_writes_env_not_config(tmp_cfg, monkeypatch):
     body = env.read_text()
     assert "NOXENTRA_AI_KEY=sk-ant-real-123" in body        # written, uncommented
     assert "NOXENTRA_AI_MODEL=claude-x" in body             # other lines preserved
-    assert stat.S_IMODE(env.stat().st_mode) == 0o600           # owner-only
+    if sys.platform != "win32":
+        assert stat.S_IMODE(env.stat().st_mode) == 0o600       # owner-only
     assert config.ai_key() == "sk-ant-real-123"                # live in-process, no restart
     assert not tmp_cfg.exists() or "sk-ant-real-123" not in tmp_cfg.read_text()  # never in config.json
 
