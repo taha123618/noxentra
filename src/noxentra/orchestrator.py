@@ -6,7 +6,6 @@ import subprocess
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
 
 import yaml
 
@@ -16,6 +15,7 @@ from noxentra import evidence as evidence_mod
 from noxentra import policy as policy_mod
 from noxentra import runner
 from noxentra.engagement import Engagement
+from noxentra.urlutil import url_host
 
 PIPELINES_DIR = Path(__file__).resolve().parent / "pipelines"
 STEP_TIMEOUT = 1800  # 30 min per step; ponytail: bump if a step legitimately runs longer
@@ -29,7 +29,17 @@ def load_pipeline(name: str) -> dict:
     target = (root / f"{name}.yaml").resolve()
     if not target.is_relative_to(root):
         raise ValueError(f"Invalid pipeline name: {name!r}")
-    return yaml.safe_load(target.read_text())
+    try:
+        text = target.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise ValueError(f"Unknown pipeline: {name!r}") from exc
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid pipeline {name!r}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise TypeError(f"Invalid pipeline {name!r}: expected a YAML mapping")
+    return data
 
 
 def list_pipelines() -> list[dict[str, str]]:
@@ -80,7 +90,7 @@ def _expand_args(args: list[str]) -> list[str]:
 def _host_of(line: str) -> str:
     """Extract the hostname from a forward line that may be a bare host or a URL."""
     if "://" in line:
-        return urlparse(line).hostname or line
+        return url_host(line) or line
     return line.split("/")[0].split(":")[0]
 
 
@@ -277,6 +287,8 @@ def run_pipeline(
     merged, new_count = findings_mod.diff_findings(existing, all_findings)
     findings_mod.save_findings(e.findings_file, merged)
     asset_list, edge_list = assets_mod.build_assets_from_findings(e.targets, merged, timestamp=ts)
+    prev_assets, _ = assets_mod.load_assets(e.workspace / "assets.json")
+    asset_list = assets_mod.merge_asset_history(prev_assets, asset_list, timestamp=ts)
     assets_mod.save_assets(e.workspace / "assets.json", asset_list, edge_list)
     was_cancelled = stop_event is not None and stop_event.is_set()
     e.add_run({

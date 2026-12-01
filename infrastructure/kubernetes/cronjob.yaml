@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: noxentra
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: noxentra-config
+  namespace: noxentra
+data:
+  NOXENTRA_NO_UPDATE_CHECK: "1"
+  NOXENTRA_PROFILE: "safe_active"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: noxentra-data
+  namespace: noxentra
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: noxentra-scheduled-scan
+  namespace: noxentra
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          restartPolicy: Never
+          terminationGracePeriodSeconds: 30
+          containers:
+            - name: noxentra
+              image: ghcr.io/taha123618/noxentra:3.1.0
+              imagePullPolicy: IfNotPresent
+              args:
+                - "--engagement"
+                - "scheduled-prod"
+                - "--targets"
+                - "example.com"
+                - "--profile"
+                - "$(NOXENTRA_PROFILE)"
+                - "--pipeline"
+                - "recon"
+                - "--report"
+                - "--format"
+                - "all"
+              envFrom:
+                - configMapRef:
+                    name: noxentra-config
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "256Mi"
+                limits:
+                  cpu: "1000m"
+                  memory: "1Gi"
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: data
+                  mountPath: /root/.noxentra
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: noxentra-data

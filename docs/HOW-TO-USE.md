@@ -23,6 +23,7 @@ and something you get back — no prior knowledge of the codebase needed.
 - [8. Run tools in background panes](#8-run-tools-in-background-panes)
 - [9. TUI engagements, pipelines & findings (`/engage`, `/report`)](#9-tui-engagements-pipelines--findings-engage-report)
 - [10. Headless mode: engagements, pipelines, reports](#10-headless-mode-engagements-pipelines-reports)
+- [11. Intelligence, AppSec & ecosystem commands](#11-intelligence-appsec--ecosystem-commands)
 
 ---
 
@@ -221,6 +222,13 @@ and tool output is **never** fed back to it — so nothing a target prints can
 steer the next step. And a step is only ever a list of arguments, never a shell
 string.
 
+When a step's output matches a known parser, `/goal` also normalizes it into
+findings and offers **evidence-aware follow-ups**, for example probing a
+discovered subdomain with `httpx`. The offline planner behind `workflow next`
+produces the same suggestions deterministically; with a model configured, it
+sees only the sanitized findings inside `<scan_data>`. Follow-ups still need
+your explicit approval before anything runs.
+
 No model configured? `/goal` says so and falls back to plain tool
 recommendations for the same objective.
 
@@ -358,7 +366,9 @@ Turn backgrounding off entirely with `/config background_runner off`.
    (`+N new, M total`) into `findings.json`.
 5. Open **`/report`** to:
    - Export **`report.md`**, **`report.html`** (self-contained with severity cards and
-     client-side filtering), or **`report.sarif.json`** (SARIF v2.1.0).
+     client-side filtering), or **`report.sarif.json`** (SARIF v2.1.0). The Markdown
+     report also includes prioritized risks, compliance coverage, remediation
+     tracking, and OSI layer coverage.
    - Select **Browse findings** to search across severity, tool, target, or name and
      press `Enter` to inspect full `details` and raw output.
    - Run opt-in **AI Summary** or **AI Report Draft** (`report.draft.md`).
@@ -388,6 +398,18 @@ noxentra --engagement acme --report --format all
 # opt-in AI passes over the REAL findings only
 noxentra --engagement acme --ai-summary
 noxentra --engagement acme --ai-report     # writes report.draft.md
+
+# DNS security intelligence (no engagement needed except snapshot/diff)
+noxentra dns records example.com
+noxentra dns security example.com      # DNSSEC, SPF/DMARC/DKIM, delegation, dangling CNAMEs
+noxentra dns nameservers example.com   # also: dnssec, delegation, dkim, lookup
+noxentra dns snapshot example.com --engagement acme
+noxentra dns diff example.com --engagement acme
+
+# OSI layer intelligence
+noxentra osi layers
+noxentra osi tools --layer L4 --protocol TCP
+noxentra osi coverage --engagement acme
 ```
 
 `--engagement` is required for all headless flags other than `--list-pipelines` and
@@ -397,15 +419,178 @@ deterministic `report.md` is never overwritten by the AI draft.
 
 ---
 
+## 11. Intelligence, AppSec & ecosystem commands
+
+These commands run in the headless CLI. Anything that reads or writes engagement
+state needs `--engagement <name>`; the read-only checks (DNS lookups, OSI layers,
+capabilities, `template list`, `plugin list`, and `monitor list`/`due`) do not.
+
+### DNS security
+
+```bash
+noxentra dns records example.com        # A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV, PTR, DS, DNSKEY
+noxentra dns security example.com       # DNSSEC, SPF/DMARC/DKIM, delegation, dangling CNAMEs
+noxentra dns nameservers example.com
+noxentra dns dnssec example.com
+noxentra dns delegation example.com
+noxentra dns dkim example.com
+noxentra dns snapshot example.com --engagement acme   # save the current zone state
+noxentra dns diff example.com --engagement acme       # compare with the saved snapshot
+```
+
+`security` is the combined audit. `snapshot`/`diff` store state under the
+engagement, so later runs show added and removed records.
+
+### OSI layers, capabilities & correlation
+
+```bash
+noxentra osi layers
+noxentra osi tools --layer L4 --protocol TCP
+noxentra osi coverage --engagement acme
+
+noxentra capabilities                       # every capability with matching tool counts
+noxentra capabilities subdomain-enum dns-resolution    # rank tools that satisfy both
+
+noxentra correlate --engagement acme        # group findings by CVE, host, or duplicate evidence
+noxentra workflow next --engagement acme    # deterministic next steps from real findings
+```
+
+`osi coverage` marks each layer L1–L7 as `assessed`, `unassessed`, or
+`local_physical_only` based on findings you actually collected. `capabilities`
+selects tools by operator intent, not a hardcoded tool list. `correlate` collapses
+fragments from several tools into one issue per root cause, and `workflow next`
+returns follow-up commands without executing them.
+
+### AppSec artifacts
+
+```bash
+noxentra appsec ./artifacts --engagement acme
+```
+
+Point it at a file or directory. It recognizes Semgrep SAST (`*semgrep*.json`),
+Trivy (`*trivy*.json`), OSV/SCA (`*osv*.json`, `*vulns*.json`), Gitleaks
+(`*gitleaks*.json`), CycloneDX SBOMs, and CI workflow files, then normalizes them
+into the same `findings.json` schema used by the scanners. The summary reports
+artifact counts, components, license violations, and dependency-path depth.
+
+### API surface
+
+```bash
+noxentra api inventory openapi.json     # endpoints, categories, auth matrix, sensitive parameters
+noxentra api graphql schema.graphql     # queries, mutations, subscriptions
+noxentra api grpc service.proto         # services, methods, streaming calls
+noxentra api diff old.json new.json     # auth regressions, added/removed endpoints
+noxentra api jwt "$TOKEN"               # algorithm, claims, expiry
+```
+
+Everything is parsed offline — no requests to the target. `inventory` accepts
+OpenAPI/Swagger and Postman collections. Add `--engagement acme` to merge the
+resulting findings into the engagement; without it the commands only print them.
+
+### Traffic analysis
+
+```bash
+noxentra traffic pcap capture.pcap --engagement acme
+noxentra traffic zeek ./zeek-logs/ --engagement acme
+```
+
+Reads classic PCAP or Zeek TSV logs with no third-party dependency and **never
+sends traffic**. It summarizes DNS queries, HTTP requests, TLS ClientHellos and
+flows, and flags DNS tunneling, suspicious beaconing, cleartext credentials, and
+obsolete TLS versions. Without `--engagement` it only prints the summary.
+
+### Compliance
+
+```bash
+noxentra compliance report --engagement acme
+```
+
+Writes `compliance.md` and prints a per-framework summary. Frameworks are OWASP
+Top 10, OWASP API Top 10, CWE, MITRE ATT&CK, NIST 800-53, and CIS. This reports
+control **touch points evidenced by findings** — an empty framework means no
+collected evidence mapped to it, never "compliant".
+
+### Continuous monitoring
+
+```bash
+noxentra monitor baseline --engagement acme
+noxentra monitor changes --engagement acme
+noxentra monitor changes --engagement acme --notify-webhook "$WEBHOOK"
+noxentra monitor trend --engagement acme
+noxentra monitor schedule nightly --engagement acme --every-hours 24 --pipeline recon
+noxentra monitor list
+noxentra monitor due
+```
+
+`baseline` snapshots assets, findings, and DNS. `changes` diffs the current state
+against that baseline (new/resolved findings, added/removed/changed assets, DNS
+changes) and records a trend point under `~/.noxentra/monitoring/`. `schedule`
+stores recurring check metadata only — combine `due` with your scheduler and call
+`monitor.mark_ran()` from the Python API if you automate the run. `--notify-webhook`
+posts a secret-redacted summary: Slack and Teams URLs get their native payloads,
+and every other URL gets generic JSON.
+
+### Templates
+
+```bash
+noxentra template list
+noxentra template run appsec-review --engagement acme
+```
+
+Built-ins: `external-recon`, `web-review`, `api-review`, `cloud-review`,
+`appsec-review`, and `lab-full`. Each runs existing pipelines in order with a
+fixed profile. Add your own JSON or YAML file to `~/.noxentra/templates/`:
+
+```yaml
+name: my-review
+pipelines: [recon, web_enum]
+profile: safe_active
+checks: [dns, assets]
+```
+
+### Plugin SDK
+
+```bash
+noxentra plugin list
+noxentra plugin verify ./my-plugin
+noxentra plugin install ./my-plugin --approve
+noxentra plugin run ./my-plugin example.com --approve
+```
+
+A plugin is a directory with a `plugin.json` manifest (`name`, `version`,
+`sdk_version`, `entry`, `binary`, `sha256`, optional `risk_level` and
+`capabilities`) and an entry module exposing an `adapter` object with
+`build_argv(target)` and `parse_output(raw, timestamp)`. Installation and
+execution both require `--approve`; the entry digest is verified before import,
+the argv must be a list, and shell metacharacters are rejected. Add
+`--engagement acme` to `plugin run` to merge its findings into an engagement.
+
+### Engagement export
+
+```bash
+noxentra export bundle --engagement acme
+```
+
+Writes `exports/noxentra-<engagement>-<UTC>.zip` containing the engagement record,
+redacted findings, Markdown/HTML/SARIF reports, `compliance.md`, assets, evidence,
+DNS snapshots, `manifest.json`, and `SHA256SUMS.txt`. Verify a bundle with
+`export.verify_bundle()` from Python; findings are redacted, but bundled raw
+evidence should still be handled as sensitive.
+
+---
+
 ## Where things live
 
 | Path | Contents |
 |---|---|
 | `~/.noxentra/config.json` | settings (`/config`) |
 | `~/.noxentra/.env` | API key + GitHub token, mode 600 |
-| `~/.noxentra/engagements/<name>/` | `engagement.json`, `findings.json`, `report.{md,html,sarif.json}`, `run.log`, `raw/` |
+| `~/.noxentra/engagements/<name>/` | `engagement.json`, `findings.json`, `report.{md,html,sarif.json}`, `compliance.md`, `dns.<domain>.json`, `run.log`, `raw/`, `evidence/`, `exports/` |
 | `~/.noxentra/found.yaml` | tools you kept from `/find` |
-| `~/.noxentra/goals/<utc-timestamp>/` | `/goal` plan, run log, step output |
+| `~/.noxentra/goals/<utc-timestamp>/` | `/goal` plan, run log, step output, normalized `findings.json` |
+| `~/.noxentra/monitoring/` | monitoring baselines, trend history, schedules |
+| `~/.noxentra/templates/` | user assessment templates (JSON/YAML) |
+| `~/.noxentra/plugins/` | verified plugins installed with `--approve` |
 | `~/.noxentra/tools/` | installed tools |
 | `~/.noxentra/noxentra.log` | command/audit log |
 | `~/.noxentra/history` | prompt history |

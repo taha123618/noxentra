@@ -567,15 +567,21 @@ class Noxentra:
         import tempfile
         import urllib.request
 
+        from noxentra.urlutil import safe_urlsplit
+
         if not self.INSTALL_SHA256:
             console.print(
                 f"[error]✘ Refusing url install for {self.TITLE}: no sha256 pinned. "
                 f"Add INSTALL_SHA256 to run this safely.[/error]"
             )
             return
+        parsed_url = safe_urlsplit(self.INSTALL_URL)
+        if parsed_url is None or parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.netloc:
+            console.print(f"[error]✘ Refusing unsupported install URL: {self.INSTALL_URL}[/error]")
+            return
         console.print(f"[warning]↓ fetching {self.INSTALL_URL}[/warning]")
         try:
-            with urllib.request.urlopen(self.INSTALL_URL) as resp:
+            with urllib.request.urlopen(self.INSTALL_URL, timeout=60) as resp:
                 data = resp.read()
         except (urllib.error.URLError, OSError, ValueError) as e:  # network / HTTP / TLS errors
             console.print(f"[error]✘ Download failed: {e}[/error]")
@@ -731,8 +737,12 @@ class Noxentra:
         if tool_dir:
             console.print(f"[success]Opening folder: {tool_dir}[/success]")
             console.print("[dim]Type 'exit' to return to noxentra.[/dim]")
-            shell = os.environ.get("SHELL") or "/bin/sh"
-            subprocess.run([shell], cwd=str(tool_dir), check=False)
+            # POSIX shells announce themselves via $SHELL; Windows uses %COMSPEC%.
+            shell = os.environ.get("SHELL") or os.environ.get("COMSPEC") or "/bin/sh"
+            try:
+                subprocess.run([shell], cwd=str(tool_dir), check=False)
+            except OSError as exc:
+                console.print(f"[error]✘ Could not open a shell: {exc}[/error]")
         else:
             console.print("[warning]Tool directory not found.[/warning]")
             if self.PROJECT_URL:

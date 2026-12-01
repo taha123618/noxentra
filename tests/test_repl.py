@@ -1,5 +1,8 @@
 """Tests for the inline REPL front-end (navigation only — no tool side effects)."""
+import sys
 import types
+
+import pytest
 
 from noxentra import repl
 
@@ -30,6 +33,7 @@ def test_completer_commands():
     assert out == ["/tags "]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="prompt_toolkit Win32 console buffer unavailable in CI")
 def test_history_persists_to_file(tmp_path, monkeypatch):
     """↑↓ history is backed by a FileHistory at ~/.noxentra/history."""
     from prompt_toolkit.history import FileHistory

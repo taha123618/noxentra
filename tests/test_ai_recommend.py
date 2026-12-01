@@ -91,3 +91,13 @@ def test_test_connection_surfaces_http_error(monkeypatch):
     monkeypatch.setattr(ai_recommend.urllib.request, "urlopen", _raise)
     ok, detail = ai_recommend.test_connection()
     assert not ok and "401" in detail
+
+
+def test_ollama_url_uses_config_and_defaults_to_ipv4(monkeypatch):
+    from noxentra import config
+
+    monkeypatch.setattr(config, "ai_base_url", lambda: "")
+    assert ai_recommend._ollama_url() == "http://127.0.0.1:11434/api/generate"
+
+    monkeypatch.setattr(config, "ai_base_url", lambda: "http://10.0.0.5:11434/")
+    assert ai_recommend._ollama_url() == "http://10.0.0.5:11434/api/generate"

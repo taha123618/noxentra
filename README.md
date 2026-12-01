@@ -39,6 +39,9 @@ students — all working **legally, on systems they own or are authorised to tes
 - [Features](#features)
   - [🔎 `/find` — a tool for a need you don't have yet](#-find--a-tool-for-a-need-you-dont-have-yet)
   - [🎯 `/goal` — plan an objective, run it one step at a time](#-goal--plan-an-objective-run-it-one-step-at-a-time)
+  - [🛡️ Platform Intelligence, Policy, Evidence & CI/CD](#-platform-intelligence-policy-evidence--cicd)
+  - [🧪 AppSec, API & Traffic Intelligence](#-appsec-api--traffic-intelligence)
+  - [🔁 Monitoring, Templates & Ecosystem](#-monitoring-templates--ecosystem)
   - [🧠 Recommendations — say what you want in plain English](#-recommendations--say-what-you-want-in-plain-english)
   - [🏷 Tags and search](#-tags-and-search)
   - [▶ Background panes (tmux)](#-background-panes-tmux)
@@ -64,6 +67,10 @@ students — all working **legally, on systems they own or are authorised to tes
 - **🛡 Safe by default** — standard installs, **no `curl | bash`**, downloads pinned +
   SHA-256 verified, list-form `subprocess`, no forced `sudo`, and
   [signed releases with an SBOM](SECURITY.md#verifying-a-release).
+- **🧪 From recon to application security** — DNS/DNSSEC and email-security checks,
+  OSI-layer coverage, asset lifecycle tracking, SAST/SCA/secret/SBOM ingestion, API and
+  traffic analysis, compliance evidence, continuous monitoring, and tamper-evident
+  engagement exports.
 - **🎯 For the whole spectrum** — red team, blue team, OSINT, bug bounty, CTF/THM,
   forensics/IR — all on **authorized targets only**.
 
@@ -107,8 +114,19 @@ you set `show_archived true` via `/config`. The in-app header counts 22 categori
 ## Installation
 
 Requires **Python 3.10+** on **Linux or macOS** (Kali, Parrot, Debian/Ubuntu, Arch,
-…). Windows is not supported — the app tells you so and exits. No `curl | bash`:
-every path below is a standard, verifiable install.
+…). The interactive TUI/REPL is not supported on native Windows (it explains and
+exits); headless commands (`--help`, pipelines, reports, and the offline
+intelligence/AppSec/monitoring commands) run under Git Bash or WSL and are covered
+by CI. No `curl | bash`: every path below is a standard, verifiable install.
+
+### Windows
+
+The interactive TUI and `--classic` REPL are not supported on native Windows — they
+print a short notice and exit. For headless use, run the CLI under **WSL**
+(recommended) or **Git Bash**: pipelines, reports, and the offline
+intelligence/AppSec/monitoring commands work there, and the Windows CI job runs the
+same `scripts/check.sh` gate as Linux/macOS. The interactive modes are blocked because
+they rely on POSIX PTY/tmux behaviour.
 
 ### From source with pipx (recommended)
 
@@ -310,8 +328,9 @@ falls back to the classic numbered menu, where `/` or `s` searches, `t` filters 
 > **TUI & `--classic`.** The default TUI supports `/engage`, `/recommend`, `/find`,
 > `/goal`, `/tags`, `/skill`, `/report`, `/config`, `/update`, `/menu`, and `/quit` via
 > the `/` command palette. Background tmux panes and `@tool` / `@tag:` shortcuts also run
-> in **`--classic`** (`noxentra --classic`). The screenshots below showing a `/` prompt
-> are from `--classic`.
+> in **`--classic`** (`noxentra --classic`). The intelligence, AppSec, monitoring,
+> plugin, template, and export commands are headless CLI (`noxentra <command>`). The
+> screenshots below showing a `/` prompt are from `--classic`.
 
 ### 🔎 `/find` — a tool for a need you don't have yet
 
@@ -364,8 +383,13 @@ to test the target, then walks the steps: `[y]` run · `[s]` skip · `[e]` edit 
 timestamped workspace under `~/.noxentra/goals/` holding `plan.json`, a
 UTC-stamped `run.log`, and the raw output of each step.
 
-The model is called **once**, for planning; tool output is never fed back to it. With
-no model configured, `/goal` degrades to tool recommendations for the same objective.
+The model is called **once**, for planning; tool output is never fed back to it. When a
+step produces output a parser understands, `/goal` normalizes it into findings and
+offers **evidence-aware follow-ups** (for example, a discovered subdomain proposes an
+`httpx` probe). Those follow-ups come from the deterministic `workflow next` planner,
+or from a model given only the sanitized findings inside `<scan_data>` — and they still
+require explicit approval. With no model configured, `/goal` degrades to tool
+recommendations for the same objective.
 
 ### 🛡️ Platform Intelligence, Policy, Evidence & CI/CD
 
@@ -373,13 +397,86 @@ no model configured, `/goal` degrades to tool recommendations for the same objec
 noxentra doctor                                        # environment & binary diagnostics
 noxentra --engagement acme --targets example.com --profile safe_active --pipeline recon --enrich
 noxentra assets list --engagement acme                 # or: assets graph / assets diff
+noxentra dns security example.com                      # records, DNSSEC, SPF/DMARC/DKIM, delegation
+noxentra osi tools --layer L7 --protocol DNS           # OSI layer/protocol tool discovery
 noxentra --api-spec openapi.json                       # OpenAPI/Swagger, Postman & JWT audit
 noxentra --engagement acme --fail-on-critical 0 --report --format sarif
 ```
 
 - **Assessment profiles (`--profile`)**: `passive_recon`, `safe_active`, `full_authorized`, `lab_ctf`, `defensive_forensic`.
-- **Evidence & assets**: Raw tool outputs are SHA-256 hashed under `evidence/manifest.json` and linked to findings; discovered assets and relationships are persisted to `assets.json`.
+- **Evidence & assets**: Raw tool outputs are SHA-256 hashed under `evidence/manifest.json` and linked to findings; discovered assets and relationships are persisted to `assets.json` with first/last-seen history, discovery sources, confidence, and retirement state. `assets diff` reports added, removed, changed, and reappearing assets.
+- **DNS & OSI intelligence**: `dns` checks records, DNSSEC, SPF/DMARC/DKIM, nameserver delegation and dangling CNAMEs, and snapshots/diffs zones per engagement; `osi` maps catalog tools and findings onto layers L1–L7, and reports include layer coverage.
+- **Reports**: the Markdown report adds **Prioritized Risks** (risk-scored top findings), **Compliance Coverage** (OWASP, OWASP API, CWE, ATT&CK, NIST 800-53, CIS touch points), **Remediation Tracking** (finding status plus CWE remediation guidance), and **OSI Layer Coverage**.
 - **CI/CD templates**: Ready-to-use workflows in `.github/workflows/noxentra-scan.yml` and `templates/gitlab-ci.noxentra.yml`.
+
+### 🧪 AppSec, API & Traffic Intelligence
+
+```bash
+noxentra capabilities                     # list operator capabilities resolved from catalog tags
+noxentra capabilities subdomain-enum dns-resolution  # rank catalog tools that satisfy both
+noxentra correlate --engagement acme      # group findings by CVE, host, or duplicate evidence
+noxentra workflow next --engagement acme  # deterministic next steps from real findings
+noxentra appsec ./artifacts --engagement acme   # Semgrep, Trivy, OSV, Gitleaks, CycloneDX, CI workflows
+noxentra api inventory openapi.json       # endpoint inventory, auth matrix, sensitive parameters
+noxentra api graphql schema.graphql       # queries, mutations, subscriptions
+noxentra api grpc service.proto           # services, methods, streaming calls
+noxentra api diff old.json new.json       # auth regressions and added/removed endpoints
+noxentra api jwt "$TOKEN"                 # algorithm, claim, and expiry audit
+noxentra traffic pcap capture.pcap        # DNS tunneling, beaconing, cleartext auth, obsolete TLS
+noxentra traffic zeek ./zeek-logs/ --engagement acme
+```
+
+- **Capabilities over tags**: `capabilities` describes what the operator needs to do
+  (`subdomain-enum`, `http-probe`, `vuln-scan`, …) and resolves it to catalog tools
+  through the fixed taxonomy, so tool selection follows intent instead of a hardcoded list.
+- **Correlation & workflow**: `correlate` collapses tool-specific rows into one issue per
+  root cause (shared CVE, host, or evidence); `workflow next` turns findings into
+  deterministic follow-up commands, and the same module can validate plan dependencies
+  and order steps before anything runs.
+- **AppSec ingestion**: `appsec` normalizes Semgrep SAST, Trivy container results, OSV/SCA,
+  Gitleaks secrets, CycloneDX SBOM components/licenses, dependency paths, and CI workflow
+  misconfigurations into the same `Finding` schema, optionally merging into an engagement.
+- **API surface**: OpenAPI/Swagger and Postman inventories, GraphQL SDL, gRPC protos,
+  version diffs, and JWT audits — all offline, no requests to the target, and
+  optionally merged into an engagement with `--engagement`.
+- **Traffic analysis**: `traffic` reads PCAP or Zeek logs with no third-party dependency
+  and never sends traffic; it flags DNS tunneling, suspicious beaconing, cleartext
+  credentials, and obsolete TLS versions.
+
+### 🔁 Monitoring, Templates & Ecosystem
+
+```bash
+noxentra compliance report --engagement acme
+noxentra monitor baseline --engagement acme
+noxentra monitor changes --engagement acme --notify-webhook "$WEBHOOK"
+noxentra monitor schedule nightly --engagement acme --every-hours 24 --pipeline recon
+noxentra monitor list                 # or: monitor due
+noxentra template list
+noxentra template run appsec-review --engagement acme
+noxentra plugin list
+noxentra plugin verify ./my-plugin
+noxentra plugin install ./my-plugin --approve
+noxentra plugin run ./my-plugin example.com --approve
+noxentra export bundle --engagement acme
+```
+
+- **Compliance coverage**: `compliance report` writes `compliance.md` with the controls
+  touched by actual findings. It is evidence coverage, not a compliance verdict.
+- **Continuous monitoring**: `monitor` baselines assets, findings, and DNS; later runs
+  report new/resolved findings, added/removed/changed assets, and DNS changes, with a
+  trend history under `~/.noxentra/monitoring/`. `schedule` stores recurring check
+  metadata and `due` lists what has elapsed; `--notify-webhook` posts a secret-redacted
+  summary, using native Slack/Teams payloads for those URLs and JSON otherwise.
+- **Assessment templates**: built-ins include `external-recon`, `web-review`,
+  `api-review`, `cloud-review`, `appsec-review`, and `lab-full`; drop your own
+  JSON/YAML template into `~/.noxentra/templates/` to add one.
+- **Plugin SDK 1.0**: a `plugin.json` manifest declares `sdk_version`, entry file,
+  binary, `sha256`, capabilities, and risk level. Install and run require `--approve`,
+  the entry digest is verified before import, argv must be a list, and shell
+  metacharacters are rejected. `plugin run … --engagement <name>` merges its findings.
+- **Engagement exports**: `export bundle` writes a ZIP with the engagement record,
+  redacted findings, Markdown/HTML/SARIF reports, compliance appendix, assets, evidence,
+  DNS snapshots, `manifest.json`, and `SHA256SUMS.txt` for chain-of-custody checks.
 
 ### 🧠 Recommendations — say what you want in plain English
 
@@ -445,7 +542,9 @@ probe fails.
 - **`/report`** exports deterministic Markdown (`report.md`), self-contained HTML with
   severity summary cards and live filtering (`report.html`), or SARIF v2.1.0
   (`report.sarif.json`), and includes **Browse findings** to search findings by
-  severity, tool, target, or name and inspect raw details in-app.
+  severity, tool, target, or name and inspect raw details in-app. The Markdown report
+  also carries prioritized risks, compliance coverage, remediation tracking, and OSI
+  layer coverage.
 
 ### 📋 Headless engagements
 

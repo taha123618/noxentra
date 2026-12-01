@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "gravitas": {
+      "source": "udaysharmadev/Gravitas",
+      "commit": "d60329cbe3f3d96d07d6f4ccbe1829484503da53",
+      "sourceType": "github",
+      "skillPath": "skills/gravitas/SKILL.md",
+      "computedHash": "cb4c242a6cdd9f0f4760a7484cb7f6a1e4ba984fc38956b1a2a96c1e31081499"
+    },
     "security-audit": {
       "source": "cloudflare/security-audit-skill",
       "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",

@@ -16,6 +16,14 @@ Run the full check gate (lint + unit tests + catalog/taxonomy conformance) befor
 ./scripts/check.sh
 ```
 
+Run a targeted test file during development:
+
+```bash
+uv run --group dev pytest -v tests/test_sqa_regressions.py
+```
+
+See `.agents/skills/noxentra-qa/SKILL.md` for QA standards, fixture isolation conventions, and security testing requirements.
+
 ## Adding Tools to the Catalog
 
 Most tools are declarative YAML entries in `src/noxentra/catalog/*.yaml`:

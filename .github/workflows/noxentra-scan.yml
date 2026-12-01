@@ -24,7 +24,7 @@ jobs:
         run: uv sync
       - name: Run Noxentra Headless Assessment
         run: |
-          uv run noxentra \
+          uv run --with semgrep noxentra \
             --engagement ci-scan \
             --targets "${{ inputs.targets || '.' }}" \
             --pipeline "${{ inputs.pipeline || 'sast_scan' }}" \

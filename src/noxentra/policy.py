@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fnmatch import fnmatch
-from urllib.parse import urlparse
+
+from noxentra.urlutil import url_host
 
 RISK_ORDER = {"low": 0, "moderate": 1, "high": 2, "restricted": 3}
 
@@ -125,7 +126,8 @@ def classify_tool_risk(tool_name: str, tags: list[str] | tuple[str, ...] = ()) -
 
 def _host_of(target: str) -> str:
     if "://" in target:
-        return (urlparse(target).hostname or target).lower()
+        # A malformed URL (e.g. "http://[bad") must not abort policy evaluation.
+        return url_host(target) or target.lower()
     return target.split("/")[0].split(":")[0].lower()
 
 

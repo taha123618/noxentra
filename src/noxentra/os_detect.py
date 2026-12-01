@@ -40,7 +40,8 @@ def detect() -> OSInfo:
     if system == "linux":
         # Detect WSL
         try:
-            info.is_wsl = "microsoft" in Path("/proc/version").read_text().lower()
+            info.is_wsl = "microsoft" in Path("/proc/version").read_text(
+                encoding="utf-8", errors="replace").lower()
         except (FileNotFoundError, PermissionError):
             pass
 
@@ -48,7 +49,7 @@ def detect() -> OSInfo:
         os_release: dict[str, str] = {}
         for path in ("/etc/os-release", "/usr/lib/os-release"):
             try:
-                for line in Path(path).read_text().splitlines():
+                for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
                     k, _, v = line.partition("=")
                     os_release[k.strip()] = v.strip().strip('"')
                 break
@@ -60,7 +61,9 @@ def detect() -> OSInfo:
         info.distro_version = os_release.get("VERSION_ID", "")
 
     # ── Package manager detection (in priority order) ──────────────────────────
-    for mgr in ("apt-get", "pacman", "dnf", "zypper", "apk", "brew", "pkg"):
+    # `choco` is the only name-based manager available on Windows (winget needs
+    # package IDs, so it cannot take the catalog's plain package names).
+    for mgr in ("apt-get", "pacman", "dnf", "zypper", "apk", "brew", "choco", "pkg"):
         if shutil.which(mgr):
             info.pkg_manager = mgr
             break
@@ -80,6 +83,7 @@ PACKAGE_INSTALL_CMDS: dict[str, str] = {
     "zypper":  "zypper install -y {packages}",
     "apk":     "apk add {packages}",
     "brew":    "brew install {packages}",
+    "choco":   "choco install -y {packages}",
     "pkg":     "pkg install -y {packages}",
 }
 
@@ -90,6 +94,7 @@ PACKAGE_UPDATE_CMDS: dict[str, str] = {
     "zypper":  "zypper update -y",
     "apk":     "apk update && apk upgrade",
     "brew":    "brew update && brew upgrade",
+    "choco":   "choco upgrade all -y",
     "pkg":     "pkg update && pkg upgrade -y",
 }
 
@@ -103,6 +108,7 @@ REQUIRED_PACKAGES: dict[str, list[str]] = {
                 "ruby", "golang", "php", "java-17-openjdk-headless"],
     "zypper":  ["git", "python3-pip", "curl", "wget", "ruby", "go", "php"],
     "brew":    ["git", "python3", "curl", "wget", "ruby", "go", "php"],
+    "choco":   ["git", "python", "curl", "wget", "ruby", "golang", "php", "openjdk"],
     "pkg":     ["git", "python3", "py39-pip", "curl", "wget", "ruby", "go", "php83"],
 }
 
@@ -134,7 +140,10 @@ def priv_argv(argv: list[str], *, os_info: OSInfo | None = None) -> list[str]:
     import os
 
     info = os_info or CURRENT_OS
-    if info.system == "macos" or info.is_root or os.geteuid() == 0:
+    # `os.geteuid` is POSIX-only (absent on Windows); default to non-root there.
+    is_root = info.is_root or getattr(os, "geteuid", lambda: -1)() == 0
+    # Windows has no sudo/doas: never prepend a privilege wrapper there.
+    if info.system in ("macos", "windows") or is_root:
         return list(argv)
     from noxentra.constants import PRIV_CMD
     return [PRIV_CMD, *argv]

@@ -1,0 +1,3 @@
+# Shell scripts must stay LF: the Windows CI job runs them under Git Bash, and a
+# CRLF checkout fails with `/usr/bin/env: 'bash\r': No such file or directory`.
+*.sh text eol=lf

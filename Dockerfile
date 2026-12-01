@@ -33,4 +33,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # Tools install their payloads at runtime under here; persist via a volume.
 RUN mkdir -p /root/.noxentra/tools
 WORKDIR /root
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    NOXENTRA_NO_UPDATE_CHECK=1
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=60s --timeout=10s --start-period=5s --retries=3 \
+    CMD ["noxentra", "--help"]
 ENTRYPOINT ["noxentra"]

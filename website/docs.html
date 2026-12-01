@@ -131,6 +131,8 @@ uv run noxentra --classic # Launch classic REPL</pre>
 noxentra --list-pipelines
 noxentra --engagement acme --targets example.com,10.0.0.1 --scope-out admin.example.com --profile safe_active --pipeline full_recon --enrich
 noxentra assets list --engagement acme                 # or: assets graph / assets diff
+noxentra dns security example.org                      # DNSSEC, SPF/DMARC, dangling CNAME, snapshots
+noxentra osi layers                                    # or: osi tools --layer L4 / osi coverage --engagement acme
 noxentra --api-spec openapi.json                       # OpenAPI/Swagger, Postman &amp; JWT audit
 noxentra --engagement acme --targets . --pipeline sast_scan --fail-on-critical 0 --report --format all</pre>
         </div>

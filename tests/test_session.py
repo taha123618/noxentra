@@ -12,7 +12,7 @@ class _Rec:
         self.returncode = 0
         self.stdout = ""
 
-    def __call__(self, args, capture_output=False, text=True, check=False):
+    def __call__(self, args, capture_output=False, text=True, check=False, **kwargs):
         args_list = list(args)
         # Record just the tmux argv (strip "tmux" prefix)
         if args_list and args_list[0] == "tmux":
@@ -89,7 +89,7 @@ def test_run_dedups_label(rec, monkeypatch):
 def test_windows_parses(monkeypatch):
     monkeypatch.setattr(session, "available", lambda: True)
 
-    def fake_run(args, capture_output=False, text=True, check=False):
+    def fake_run(args, capture_output=False, text=True, check=False, **kwargs):
         return subprocess.CompletedProcess(args, 0, "0:nmap\n1:nuclei\n", "")
 
     monkeypatch.setattr(session.subprocess, "run", fake_run)
@@ -99,7 +99,7 @@ def test_windows_parses(monkeypatch):
 def test_windows_no_server(monkeypatch):
     monkeypatch.setattr(session, "available", lambda: True)
 
-    def fake_run(args, capture_output=False, text=True, check=False):
+    def fake_run(args, capture_output=False, text=True, check=False, **kwargs):
         return subprocess.CompletedProcess(args, 1, "", "no server running")
 
     monkeypatch.setattr(session.subprocess, "run", fake_run)
@@ -133,4 +133,4 @@ def test_no_crash_when_tmux_binary_missing(monkeypatch):
     session.kill("all")
     # run() now SIGNALS the failure (caller reports it) instead of pretending it started
     with pytest.raises(session.SessionError):
-        session.run("x", "/tmp")
+        session.run("x", ".")

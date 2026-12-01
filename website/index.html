@@ -159,8 +159,8 @@
         <div class="matrix">
           <div class="cell">
             <h3>List-form subprocesses</h3>
-            <p>Every command runs as an explicit argument list. Never <code>shell=True</code>, never
-              <code>curl | bash</code>, and never forced <code>sudo</code>.
+            <p>Unified runner executes explicit argument lists with <code>SIGTERM</code> &rarr; <code>SIGKILL</code>
+              escalation. Never <code>shell=True</code>, never <code>curl | bash</code>, and never forced <code>sudo</code>.
             </p>
           </div>
           <div class="cell">
@@ -169,21 +169,22 @@
               zero API keys configured.</p>
           </div>
           <div class="cell">
-            <h3>Grounded AI summaries</h3>
-            <p>Untrusted scan output is wrapped in <code>&lt;scan_data&gt;</code> delimiters; AI triage only reads
-              verified entries in <code>findings.json</code>.</p>
+            <h3>Grounded AI &amp; secret redaction</h3>
+            <p>Untrusted scan output is secret-redacted and wrapped in <code>&lt;scan_data&gt;</code> delimiters;
+              <code>/goal</code> plans reject <code>sudo</code>, shell wrappers, and metacharacters.
+            </p>
           </div>
           <div class="cell">
             <h3>20 normalized parsers</h3>
             <p>Parses output from <code>nmap</code>, <code>subfinder</code>, <code>httpx</code>, <code>nuclei</code>,
               <code>trivy</code>, <code>grype</code>, <code>terrascan</code>, <code>kube-hunter</code>,
-              <code>cloudsplaining</code>, and more.
+              <code>semgrep</code>, <code>gitleaks</code>, and more.
             </p>
           </div>
           <div class="cell">
-            <h3>Scope exclusions</h3>
-            <p>Pass <code>--scope-out</code> globs or exclusion files; out-of-scope targets are filtered and logged
-              before any step executes.</p>
+            <h3>Policy profiles &amp; evidence</h3>
+            <p>Enforce 5 <code>--profile</code> policies and <code>--scope-out</code> upfront and between steps, with
+              SHA-256 <code>evidence/manifest.json</code> and <code>assets.json</code> graphs.</p>
           </div>
           <div class="cell">
             <h3>Local-only secrets</h3>

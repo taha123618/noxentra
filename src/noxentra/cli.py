@@ -631,13 +631,71 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                    help="CI/CD gate: exit 1 if high findings exceed threshold")
     p.add_argument("--notify-webhook", dest="notify_webhook", default=None,
                    help="send assessment status notification JSON to webhook URL")
+    p.add_argument("--dns", nargs="+", default=None,
+                   help="DNS intelligence: <mode> <domain> (lookup, records, nameservers, security, email-security, dnssec, delegation, dkim, snapshot, diff)")
+    p.add_argument("--osi", nargs="+", default=None,
+                   help="OSI layer intelligence: layers | tools | coverage")
+    p.add_argument("--layer", default=None, help="OSI layer filter (L1-L7)")
+    p.add_argument("--protocol", default=None, help="protocol filter (e.g. DNS, HTTP, TLS, TCP)")
+    p.add_argument("--capabilities", nargs="*", default=None,
+                   help="list capabilities, or rank catalog tools for the given capabilities")
+    p.add_argument("--workflow", nargs="+", default=None,
+                   help="workflow graph helpers: next (evidence-driven follow-ups)")
+    p.add_argument("--correlate", action="store_true",
+                   help="correlate findings across tools for the engagement")
+    p.add_argument("--metrics", action="store_true",
+                   help="print Prometheus exposition metrics for the engagement")
+    p.add_argument("--traffic", nargs="+", default=None,
+                   help="traffic intelligence: <pcap|zeek> <path>")
+    p.add_argument("--appsec", nargs="+", default=None,
+                   help="application security: ingest SAST/SCA/secret/SBOM/CI artifacts")
+    p.add_argument("--api", nargs="+", default=None,
+                   help="API intelligence: inventory|graphql|grpc|diff|jwt <path...>")
+    p.add_argument("--compliance", nargs="+", default=None,
+                   help="compliance coverage: report|coverage (writes compliance.md)")
+    p.add_argument("--monitor", nargs="+", default=None,
+                   help="continuous monitoring: baseline|changes|trend|schedule|list|due")
+    p.add_argument("--plugin", nargs="+", default=None,
+                   help="plugin SDK: list|verify|install|run <path> [target]")
+    p.add_argument("--template", nargs="+", default=None,
+                   help="assessment templates: list|run <name>")
+    p.add_argument("--export", nargs="+", default=None,
+                   help="engagement export: bundle")
+    p.add_argument("--approve", action="store_true",
+                   help="explicitly approve plugin installation or execution")
+    p.add_argument("--every-hours", dest="every_hours", type=int, default=None,
+                   help="monitoring schedule interval in hours")
     return p
+
+
+_LIST_FILE_SUFFIXES = (".txt", ".lst", ".list", ".targets")
+
+
+def _looks_like_file_arg(spec: str) -> bool:
+    """True when a bare argument was clearly meant as a list file, not a target.
+
+    Handles POSIX (``./x``, ``/x``) and Windows (``.\\x``, ``C:\\x``) forms, so a
+    mistyped file is reported instead of being stored as a bogus target.
+    """
+    s = spec.strip()
+    if not s or "," in s or "://" in s:
+        return False
+    if s.startswith(("/", "./", "../", "\\", ".\\", "..\\")):
+        return True
+    if len(s) > 2 and s[1] == ":" and s[0].isalpha():  # Windows drive path
+        return True
+    return s.lower().endswith(_LIST_FILE_SUFFIXES)
 
 
 def _load_list_arg(spec: str) -> list[str]:
     p = Path(spec)
     if p.is_file():
-        return [ln.strip() for ln in p.read_text().splitlines() if ln.strip()]
+        try:
+            return [ln.strip() for ln in p.read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+        except (OSError, UnicodeError) as exc:
+            _usage_error(None, f"Cannot read list file {p}: {exc}")
+    if _looks_like_file_arg(spec):
+        _usage_error(None, f"No such list file: {p}")
     return [part.strip() for part in spec.split(",") if part.strip()]
 
 
@@ -662,7 +720,129 @@ def _print_engagements() -> None:
         console.print(f"[cyan]{r.name}[/cyan] · {r.targets_count} target(s) · {r.findings_count} finding(s)")
 
 
+def _usage_error(parser, message: str) -> None:
+    if parser is not None:
+        parser.error(message)
+    console.print(message, markup=False)
+    raise SystemExit(2)
+
+
+def _run_api_command(args, parser=None) -> None:
+    from noxentra import api_assess
+    mode, rest = args.api[0], args.api[1:]
+    api_findings = []
+    try:
+        if mode in ("inventory", "spec") and rest:
+            endpoints, api_findings = api_assess.audit_api_spec(Path(rest[0]))
+            console.print(f"[cyan]API inventory:[/cyan] {len(endpoints)} endpoint(s)")
+            for category, eps in api_assess.categorize_endpoints(endpoints).items():
+                console.print(f"  {category}: {len(eps)}", markup=False)
+            matrix = api_assess.auth_matrix(endpoints)
+            unauthenticated = sum(1 for row in matrix if not row["authenticated"])
+            console.print(f"  unauthenticated: {unauthenticated}", markup=False)
+        elif mode == "graphql" and rest:
+            inventory, api_findings = api_assess.audit_graphql(Path(rest[0]))
+            console.print(
+                f"[cyan]GraphQL:[/cyan] {len(inventory.queries)} queries, "
+                f"{len(inventory.mutations)} mutations, "
+                f"{len(inventory.subscriptions)} subscriptions",
+            )
+        elif mode == "grpc" and rest:
+            services = api_assess.parse_grpc_proto(
+                Path(rest[0]).read_text(encoding="utf-8-sig", errors="replace"))
+            console.print(f"[cyan]gRPC:[/cyan] {len(services)} service(s)")
+            for svc in services:
+                console.print(
+                    f"  {svc.name}: {len(svc.methods)} method(s), "
+                    f"{len(svc.streaming)} streaming", markup=False)
+        elif mode == "diff" and len(rest) >= 2:
+            old, _ = api_assess.audit_api_spec(Path(rest[0]))
+            new, _ = api_assess.audit_api_spec(Path(rest[1]))
+            api_findings = api_assess.diff_api_endpoints(old, new)
+        elif mode == "jwt" and rest:
+            api_findings = api_assess.audit_jwt(rest[0])
+        else:
+            _usage_error(parser, "usage: noxentra api inventory|graphql|grpc|diff|jwt <path...>")
+    except (OSError, ValueError) as exc:
+        _usage_error(parser, str(exc))
+    if not api_findings:
+        console.print("No API issues detected.", markup=False)
+    for f in api_findings:
+        console.print(f"  [{f.severity}] {f.name}", markup=False)
+    if args.engagement and api_findings:
+        from noxentra import findings as findings_mod
+        e = engagement.get_or_create(args.engagement)
+        merged, _new = findings_mod.diff_findings(
+            findings_mod.load_findings(e.findings_file), api_findings)
+        findings_mod.save_findings(e.findings_file, merged)
+        console.print(f"Merged into {e.findings_file}", markup=False)
+
+
+def _run_plugin_command(args, parser=None) -> None:
+    from noxentra import plugin_sdk
+    from noxentra.constants import USER_CONFIG_DIR
+    mode = args.plugin[0]
+    plugins_dir = USER_CONFIG_DIR / "plugins"
+    if mode == "list":
+        manifests = plugin_sdk.discover(plugins_dir)
+        if not manifests:
+            console.print(f"No verified plugins in {plugins_dir}", markup=False)
+        for m in manifests:
+            console.print(
+                f"  {m.name} {m.version} (risk={m.risk_level}, binary={m.binary})",
+                markup=False)
+    elif mode == "verify" and len(args.plugin) >= 2:
+        try:
+            manifest = plugin_sdk.load_manifest(Path(args.plugin[1]))
+            ok = plugin_sdk.verify_plugin(Path(args.plugin[1]), manifest)
+        except (OSError, ValueError) as exc:
+            _usage_error(parser, f"Cannot read plugin: {exc}")
+        console.print(f"{'verified' if ok else 'FAILED'}: {manifest.name} {manifest.version}",
+                      markup=False)
+        if not ok:
+            sys.exit(1)
+    elif mode == "install" and len(args.plugin) >= 2:
+        try:
+            dest = plugin_sdk.install_plugin(
+                Path(args.plugin[1]), plugins_dir=plugins_dir, approved=args.approve)
+        except PermissionError as exc:
+            _usage_error(parser, str(exc))
+        except (OSError, ValueError) as exc:
+            _usage_error(parser, f"Cannot install plugin: {exc}")
+        console.print(f"Installed plugin -> {dest}", markup=False)
+    elif mode == "run" and len(args.plugin) >= 3:
+        try:
+            adapter = plugin_sdk.load_adapter(Path(args.plugin[1]), approved=args.approve)
+        except PermissionError as exc:
+            _usage_error(parser, str(exc))
+        except (OSError, ValueError) as exc:
+            _usage_error(parser, f"Cannot load plugin: {exc}")
+        rc, stdout, plugin_findings = plugin_sdk.run_adapter(
+            adapter, args.plugin[2], approved=args.approve)
+        console.print(f"Plugin exit {rc}", markup=False)
+        if stdout.strip():
+            console.print(stdout.rstrip()[-4000:], markup=False)
+        for f in plugin_findings:
+            console.print(f"  [{f.severity}] {f.name}", markup=False)
+        if args.engagement and plugin_findings:
+            from noxentra import findings as findings_mod
+            e = engagement.get_or_create(args.engagement)
+            merged, _new = findings_mod.diff_findings(
+                findings_mod.load_findings(e.findings_file), plugin_findings)
+            findings_mod.save_findings(e.findings_file, merged)
+            console.print(f"Merged into {e.findings_file}", markup=False)
+    else:
+        _usage_error(
+            parser, "usage: noxentra plugin list|verify <dir>|install <dir>|run <dir> <target>")
+
+
 def _run_headless(args) -> None:
+    if getattr(args, "api", None):
+        _run_api_command(args)
+        return
+    if getattr(args, "plugin", None):
+        _run_plugin_command(args)
+        return
     console.print(Panel("[bold yellow]AUTHORIZED TARGETS ONLY[/bold yellow] — "
                         "run only against systems you own or are explicitly permitted to test.",
                         border_style="yellow"))
@@ -717,18 +897,32 @@ def _run_headless(args) -> None:
         prev_assets, _ = assets_mod.load_assets(e.workspace / "assets.json")
         current_findings = findings_mod.load_findings(e.findings_file)
         curr_assets, curr_edges = assets_mod.build_assets_from_findings(e.targets, current_findings)
+        curr_assets = assets_mod.merge_asset_history(prev_assets, curr_assets)
         if args.assets == "list":
             for a in curr_assets:
-                console.print(f"[cyan]{a.kind}[/cyan] {a.value} [dim]({','.join(a.sources)})[/dim]")
+                state = " [retired]" if a.retired else ""
+                console.print(
+                    f"[cyan]{a.kind}[/cyan] {a.value} [dim]({','.join(a.sources)}; "
+                    f"conf {a.confidence})[/dim]{state}"
+                )
         elif args.assets == "graph":
             console.print(assets_mod.render_graph_text(curr_assets, curr_edges), markup=False)
         elif args.assets == "diff":
-            d = assets_mod.diff_assets(prev_assets, curr_assets)
-            console.print(f"[green]+{len(d['added'])} added[/green], [yellow]-{len(d['removed'])} removed[/yellow]")
+            d = assets_mod.diff_assets_lifecycle(prev_assets, curr_assets)
+            console.print(
+                f"[green]+{len(d['added'])} added[/green], "
+                f"[yellow]-{len(d['removed'])} removed[/yellow], "
+                f"[cyan]~{len(d['changed'])} changed[/cyan], "
+                f"[magenta]^{len(d['reappearing'])} reappearing[/magenta]"
+            )
             for a in d["added"]:
                 console.print(f"  + [{a.kind}] {a.value}", markup=False)
             for a in d["removed"]:
                 console.print(f"  - [{a.kind}] {a.value}", markup=False)
+            for a in d["changed"]:
+                console.print(f"  ~ [{a.kind}] {a.value}", markup=False)
+            for a in d["reappearing"]:
+                console.print(f"  ^ [{a.kind}] {a.value}", markup=False)
 
     if getattr(args, "fail_on_critical", None) is not None or getattr(args, "fail_on_high", None) is not None:
         from noxentra import cicd
@@ -744,14 +938,17 @@ def _run_headless(args) -> None:
 
     if getattr(args, "notify_webhook", None):
         from noxentra import integrations
-        integrations.notify_webhook(
+        rc = integrations.notify_webhook(
             args.notify_webhook,
             event="assessment_complete",
             engagement_name=e.name,
             summary=f"Targets={len(e.targets)}, runs={len(e.runs)}",
             status="completed",
         )
-        console.print(f"[green]Notified webhook ->[/green] {args.notify_webhook}")
+        if rc:
+            console.print(f"[green]Notified webhook ->[/green] {args.notify_webhook}")
+        else:
+            console.print(f"[yellow]Webhook notification failed ->[/yellow] {args.notify_webhook}")
 
     if ran or args.report:
         fmt = getattr(args, "report_format", "md")
@@ -768,23 +965,50 @@ def _run_headless(args) -> None:
     if args.ai_summary:
         summary = ai_summary.summarize(e)
         if summary is None:
-            console.print("[yellow]No local model reachable (Ollama at :11434) — "
+            from noxentra import config
+            base = config.ai_base_url() or "http://127.0.0.1:11434"
+            console.print(f"[yellow]No local model reachable (Ollama at {base}) — "
                           "skipping AI summary.[/yellow]")
         else:
-            (e.workspace / "summary.md").write_text(summary)
+            (e.workspace / "summary.md").write_text(summary, encoding="utf-8")
             console.print(f"[green]AI summary ->[/green] {e.workspace / 'summary.md'}")
 
     if args.ai_report:
         path = ai_report.draft_report(e)
         if path is None:
-            console.print("[yellow]No findings to draft, or no model reachable "
-                          "(Ollama at :11434 / BYO-key) — skipping AI report.[/yellow]")
+            from noxentra import config
+            base = config.ai_base_url() or "http://127.0.0.1:11434"
+            console.print(f"[yellow]No findings to draft, or no model reachable "
+                          f"(Ollama at {base} / BYO-key) — skipping AI report.[/yellow]")
         else:
             console.print(f"[green]AI report draft ->[/green] {path} "
                           "[dim](verify before use)[/dim]")
 
+    if getattr(args, "metrics", False):
+        from noxentra import metrics
+        print(metrics.render_prometheus_metrics(e), end="")
+
+
+def _ensure_utf8_output() -> None:
+    """Make stdout/stderr UTF-8 safe on legacy consoles.
+
+    Windows code pages (cp1252/cp437) and ``LC_ALL=C`` POSIX systems cannot
+    encode the box-drawing glyphs, arrows and status marks Rich prints, which
+    would otherwise raise ``UnicodeEncodeError`` and crash the CLI. Reconfigure
+    with ``errors="replace"`` so unsupported glyphs degrade instead of aborting.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError, ValueError):
+            pass  # non-reconfigurable stream (test capture, already-closed pipe)
+
 
 def main():
+    _ensure_utf8_output()
     argv = sys.argv[1:]
     # `--classic` forces the legacy rich menu; strip it before the headless check
     # below so it doesn't get mistaken for a headless flag.
@@ -799,12 +1023,37 @@ def main():
     if argv:
         if argv[0] == "doctor":
             argv = ["--doctor", *argv[1:]]
-        elif argv[0] == "assets" and len(argv) >= 2 and argv[1] in ("list", "graph", "diff"):
-            argv = ["--assets", argv[1], *argv[2:]]
+        elif argv[0] == "assets":
+            argv = ["--assets", *argv[1:]]
+        elif argv[0] == "dns":
+            argv = ["--dns", *argv[1:]]
+        elif argv[0] == "osi":
+            argv = ["--osi", *argv[1:]]
+        elif argv[0] in ("traffic", "appsec", "api", "compliance", "monitor",
+                         "plugin", "template", "export", "workflow"):
+            argv = [f"--{argv[0]}", *argv[1:]]
+        elif argv[0] == "capabilities":
+            argv = ["--capabilities", *argv[1:]]
+        elif argv[0] == "correlate":
+            argv = ["--correlate", *argv[1:]]
         # Any argument means headless mode. argparse rejects unknown/typo args with
         # exit 2 (instead of silently opening the menu); -h/--help exits 0.
         parser = _build_arg_parser()
         args = parser.parse_args(argv)
+        # Pre-flight the engagement name so a non-portable one is a clean usage
+        # error (exit 2) instead of a traceback from whichever branch uses it.
+        if getattr(args, "engagement", None):
+            try:
+                engagement.validate_name(args.engagement)
+            except ValueError as exc:
+                parser.error(str(exc))
+        # Validate an explicit pipeline before any work starts, so a typo is a
+        # clean usage error instead of a FileNotFoundError traceback mid-run.
+        if getattr(args, "pipeline", None):
+            try:
+                orchestrator.load_pipeline(args.pipeline)
+            except (OSError, TypeError, ValueError) as exc:
+                parser.error(str(exc))
         if args.doctor:
             from noxentra import doctor
             checks = doctor.run_diagnostics()
@@ -816,10 +1065,298 @@ def main():
             return
         if args.api_spec:
             from noxentra import api_assess
-            endpoints, api_findings = api_assess.audit_api_spec(Path(args.api_spec))
+            try:
+                endpoints, api_findings = api_assess.audit_api_spec(Path(args.api_spec))
+            except (OSError, ValueError) as exc:
+                _usage_error(parser, str(exc))
             console.print(f"[cyan]API Spec:[/cyan] {len(endpoints)} endpoint(s), {len(api_findings)} finding(s)")
             for af in api_findings:
                 console.print(f"  [{af.severity}] {af.name}", markup=False)
+            return
+        if args.dns:
+            from noxentra import dns_intel
+            dns_modes = {
+                "lookup", "records", "nameservers", "security", "email-security",
+                "dnssec", "delegation", "dkim", "snapshot", "diff",
+            }
+            if len(args.dns) < 2:
+                parser.error("--dns expects <mode> <domain>")
+            mode, domain = args.dns[0], args.dns[1]
+            if mode not in dns_modes:
+                parser.error(
+                    "--dns supports: " + "|".join(sorted(dns_modes)))
+            if domain.startswith("-"):
+                parser.error("--dns domain must not start with '-'")
+            if mode in ("snapshot", "diff") and not args.engagement:
+                parser.error("--engagement is required for dns snapshot/diff")
+            snap = dns_intel.collect_dns_snapshot(domain)
+            if mode in ("lookup", "records"):
+                console.print(f"[cyan]DNS records for {domain}:[/cyan]")
+                for rtype, vals in snap.records.items():
+                    console.print(f"  {rtype}: {', '.join(vals)}", markup=False)
+            elif mode == "email-security":
+                fs = dns_intel.audit_email_security(domain, snap.records.get("TXT", []), snap.dmarc)
+                if not fs:
+                    console.print("SPF and DMARC look correctly configured.", markup=False)
+                for f in fs:
+                    console.print(f"  [{f.severity}] {f.name}", markup=False)
+            elif mode == "nameservers":
+                ns = snap.records.get("NS", [])
+                console.print(f"Nameservers for {domain}:", markup=False)
+                for name in ns or ["(none published)"]:
+                    console.print(f"  - {name}", markup=False)
+            elif mode == "dnssec":
+                fs = dns_intel.check_dnssec(domain, snap.records)
+                console.print("DNSSEC enabled" if not fs else fs[0].name, markup=False)
+            elif mode == "delegation":
+                fs = dns_intel.check_delegation(domain, snap.records.get("NS", []))
+                console.print("Delegation healthy" if not fs else "", markup=False)
+                for f in fs:
+                    console.print(f"  [{f.severity}] {f.name}", markup=False)
+            elif mode == "dkim":
+                fs = dns_intel.check_dkim(domain)
+                if not fs:
+                    console.print("DKIM key found for a common selector.", markup=False)
+                for f in fs:
+                    console.print(f"  [{f.severity}] {f.name}", markup=False)
+            elif mode == "security":
+                fs = dns_intel.audit_dns_security(snap, dkim_selectors=dns_intel.DKIM_SELECTORS)
+                if not fs:
+                    console.print("No DNS security issues detected.", markup=False)
+                for f in fs:
+                    console.print(f"  [{f.severity}] {f.name}", markup=False)
+            elif mode in ("snapshot", "diff"):
+                e = engagement.get_or_create(args.engagement)
+                snap_path = dns_intel.snapshot_path(e.workspace, domain)
+                if mode == "snapshot":
+                    dns_intel.save_dns_snapshot(snap_path, snap)
+                    console.print(f"Saved DNS snapshot -> {snap_path}", markup=False)
+                else:
+                    prev = dns_intel.load_dns_snapshot(snap_path)
+                    if prev is None:
+                        console.print("No previous DNS snapshot found.", markup=False)
+                    else:
+                        d = dns_intel.diff_dns_snapshots(prev, snap)
+                        console.print(f"Added: {d['added']} | Removed: {d['removed']}", markup=False)
+            return
+        if args.osi:
+            from noxentra import findings as findings_mod
+            from noxentra import osi
+            mode = args.osi[0]
+            if mode == "layers":
+                for lyr, desc in osi.OSI_LAYERS.items():
+                    console.print(f"{lyr}: {desc}", markup=False)
+            elif mode == "tools":
+                flat = [t for cat in all_tools for t in getattr(cat, "TOOLS", [])]
+                matched = osi.filter_tools_by_osi(flat, layer=args.layer, protocol=args.protocol)
+                console.print(f"Matched {len(matched)} tool(s):", markup=False)
+                for t in matched[:30]:
+                    console.print(f"  - {t.TITLE}", markup=False)
+            elif mode == "coverage":
+                if not args.engagement:
+                    parser.error("--engagement is required for osi coverage")
+                e = engagement.get_or_create(args.engagement)
+                cov = osi.osi_coverage(findings_mod.load_findings(e.findings_file))
+                for lyr, info in cov.items():
+                    console.print(f"{lyr} [{info['status']}] ({info['findings']}): {info['description']}", markup=False)
+            else:
+                parser.error("--osi supports: layers|tools|coverage")
+            return
+        if args.capabilities is not None:
+            from noxentra import capabilities as caps
+            catalog = caps.catalog_tools()
+            if not args.capabilities:
+                for cap_id, titles in caps.coverage(catalog).items():
+                    console.print(
+                        f"[cyan]{cap_id}[/cyan] ({len(titles)} tools): {', '.join(titles[:6])}",
+                    )
+            else:
+                try:
+                    matches = caps.select_tools(catalog, args.capabilities)
+                except ValueError as exc:
+                    parser.error(str(exc))
+                console.print(
+                    f"{len(matches)} tool(s) matching {', '.join(args.capabilities)}:", markup=False
+                )
+                for match in matches[:20]:
+                    console.print(
+                        f"  - {getattr(match.tool, 'TITLE', '?')} "
+                        f"[{', '.join(match.capabilities)}]", markup=False
+                    )
+            return
+        if args.workflow:
+            from noxentra import findings as findings_mod
+            from noxentra import workflow
+            if args.workflow[0] != "next":
+                parser.error("--workflow supports: next")
+            if not args.engagement:
+                parser.error("--engagement is required for workflow next")
+            e = engagement.get_or_create(args.engagement)
+            follow = workflow.followups_from_findings(findings_mod.load_findings(e.findings_file))
+            if not follow:
+                console.print("No evidence-driven follow-ups (no matching findings).", markup=False)
+            for fu in follow:
+                console.print(f"  [{fu.capability}] {' '.join(fu.argv)}", markup=False)
+                console.print(f"      # {fu.reason}", markup=False)
+            return
+        if args.correlate:
+            from noxentra import correlate
+            from noxentra import findings as findings_mod
+            if not args.engagement:
+                parser.error("--engagement is required for correlate")
+            e = engagement.get_or_create(args.engagement)
+            groups = correlate.correlate_findings(findings_mod.load_findings(e.findings_file))
+            if not groups:
+                console.print("No correlated groups found.", markup=False)
+            for g in groups:
+                console.print(
+                    f"  [{g.severity}] {g.title} — {g.count} finding(s) via {', '.join(g.tools)}",
+                    markup=False,
+                )
+            return
+        if args.traffic:
+            from noxentra import findings as findings_mod
+            from noxentra import traffic
+            if len(args.traffic) < 2:
+                parser.error("usage: noxentra traffic <pcap|zeek> <path>")
+            mode, path = args.traffic[0], Path(args.traffic[1])
+            if mode not in ("pcap", "zeek") or not path.exists():
+                parser.error("--traffic expects <pcap|zeek> and an existing path")
+            summary, traffic_findings = traffic.analyze(path)
+            console.print(
+                f"[cyan]Traffic:[/cyan] {summary.packets} record(s), "
+                f"{len(summary.dns_queries)} DNS queries, {len(summary.http_requests)} HTTP requests, "
+                f"{len(summary.tls_hellos)} TLS ClientHellos, {len(summary.flows)} flows",
+            )
+            if not traffic_findings:
+                console.print("No traffic anomalies detected.", markup=False)
+            for f in traffic_findings:
+                console.print(f"  [{f.severity}] {f.name}", markup=False)
+            if args.engagement and traffic_findings:
+                e = engagement.get_or_create(args.engagement)
+                merged, _new = findings_mod.diff_findings(
+                    findings_mod.load_findings(e.findings_file), traffic_findings)
+                findings_mod.save_findings(e.findings_file, merged)
+                console.print(f"Merged into {e.findings_file}", markup=False)
+            return
+        if args.appsec:
+            from noxentra import appsec
+            from noxentra import findings as findings_mod
+            paths = [Path(p) for p in args.appsec]
+            if not all(p.exists() for p in paths):
+                parser.error("--appsec paths must exist")
+            appsec_findings, summary = appsec.analyze(paths)
+            console.print(f"[cyan]AppSec:[/cyan] {summary}")
+            for f in appsec_findings:
+                console.print(f"  [{f.severity}] {f.name} ({f.target})", markup=False)
+            if args.engagement and appsec_findings:
+                e = engagement.get_or_create(args.engagement)
+                merged, _new = findings_mod.diff_findings(
+                    findings_mod.load_findings(e.findings_file), appsec_findings)
+                findings_mod.save_findings(e.findings_file, merged)
+                console.print(f"Merged into {e.findings_file}", markup=False)
+            return
+        if args.api:
+            _run_api_command(args, parser)
+            return
+        if args.compliance:
+            from noxentra import compliance
+            from noxentra import findings as findings_mod
+            if args.compliance[0] not in ("report", "coverage"):
+                parser.error("--compliance supports: report|coverage")
+            if not args.engagement:
+                parser.error("--engagement is required for compliance")
+            e = engagement.get_or_create(args.engagement)
+            findings_list = findings_mod.load_findings(e.findings_file)
+            coverage = compliance.coverage_report(findings_list)
+            for framework, info in coverage.items():
+                console.print(
+                    f"  {framework}: {info['control_count']} control(s), "
+                    f"{info['findings']} finding(s)", markup=False)
+            out = e.workspace / "compliance.md"
+            out.write_text(compliance.render_compliance_markdown(e, findings_list), encoding="utf-8")
+            console.print(f"Compliance coverage -> {out}", markup=False)
+            return
+        if args.monitor:
+            from noxentra import monitor
+            mode = args.monitor[0]
+            if mode in ("list", "due"):
+                items = monitor.list_schedules() if mode == "list" else monitor.due()
+                if not items:
+                    console.print("No schedules configured.", markup=False)
+                for item in items:
+                    console.print(
+                        f"  {item.name}: {item.engagement} every {item.every_hours}h "
+                        f"({item.pipeline}) last_run={item.last_run or 'never'}", markup=False)
+                return
+            if not args.engagement:
+                parser.error("--engagement is required for monitoring")
+            e = engagement.get_or_create(args.engagement)
+            if mode == "baseline":
+                monitor.capture(e)
+                console.print(f"Baseline captured for {e.name}", markup=False)
+            elif mode == "changes":
+                change = monitor.changes(e)
+                console.print(monitor.format_changes(change), markup=False)
+                if args.notify_webhook:
+                    rc = monitor.notify(change, args.notify_webhook)
+                    console.print(f"Notification HTTP {rc}", markup=False)
+            elif mode == "trend":
+                rows = monitor.trend(e.name)
+                if not rows:
+                    console.print("No monitoring history yet.", markup=False)
+                for row in rows:
+                    console.print(f"  {row.get('captured_at')}: {row}", markup=False)
+            elif mode == "schedule":
+                if args.every_hours is None:
+                    parser.error("--every-hours is required for monitor schedule")
+                name = args.monitor[1] if len(args.monitor) > 1 else e.name
+                try:
+                    entry = monitor.schedule(name, e.name, args.every_hours,
+                                             pipeline=args.pipeline or "recon")
+                except ValueError as exc:
+                    parser.error(str(exc))
+                console.print(
+                    f"Scheduled {entry.name}: every {entry.every_hours}h ({entry.pipeline})",
+                    markup=False)
+            else:
+                parser.error("--monitor supports: baseline|changes|trend|schedule|list|due")
+            return
+        if args.plugin:
+            _run_plugin_command(args, parser)
+            return
+        if args.template:
+            from noxentra import templates
+            mode = args.template[0]
+            if mode == "list":
+                for tpl in templates.list_templates():
+                    console.print(
+                        f"  {tpl.name} [{tpl.profile}] {', '.join(tpl.pipelines)} — {tpl.description}",
+                        markup=False)
+            elif mode == "run" and len(args.template) >= 2:
+                if not args.engagement:
+                    parser.error("--engagement is required for template run")
+                e = engagement.get_or_create(args.engagement)
+                tpl = next((t for t in templates.list_templates() if t.name == args.template[1]), None)
+                if tpl is None:
+                    parser.error(f"unknown template: {args.template[1]}")
+                try:
+                    found = templates.run_template(e, tpl)
+                except (OSError, TypeError, ValueError) as exc:
+                    parser.error(str(exc))
+                console.print(
+                    f"Template {tpl.name} complete: {len(found)} total finding(s) -> {e.findings_file}",
+                    markup=False)
+            else:
+                parser.error("usage: noxentra template list|run <name>")
+            return
+        if args.export:
+            from noxentra import export
+            if args.export[0] != "bundle" or not args.engagement:
+                parser.error("usage: noxentra export bundle --engagement <name>")
+            e = engagement.get_or_create(args.engagement)
+            bundle = export.export_engagement(e)
+            console.print(f"Exported engagement bundle -> {bundle}", markup=False)
             return
         if args.list_pipelines or args.list_engagements:
             if args.list_pipelines:
